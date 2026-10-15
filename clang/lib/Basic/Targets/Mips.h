@@ -405,6 +405,11 @@ public:
     if (!HasLLSC)
       MaxAtomicInlineWidth = 0;
 
+    // The NaN encoding is part of the datalayout, not a backend feature.
+    llvm::erase_if(Features, [](StringRef Feature) {
+      return Feature == "+nan2008" || Feature == "-nan2008";
+    });
+
     resetDataLayout(getTriple().computeDataLayout(
         getABI(), IsNan2008 ? llvm::NaNEncoding::QuietMSB
                             : llvm::NaNEncoding::SignalingMSB));

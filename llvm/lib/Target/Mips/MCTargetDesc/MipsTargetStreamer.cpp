@@ -953,7 +953,9 @@ MipsTargetELFStreamer::MipsTargetELFStreamer(MCStreamer &S,
   // Other options.
   if (isMips16Enabled())
     EFlags |= ELF::EF_MIPS_ARCH_ASE_M16;
-  if (Features[Mips::FeatureNaN2008])
+  // Release 6 only supports the IEEE 754-2008 NaN encoding. Otherwise, the
+  // .nan directive selects it.
+  if (Features[Mips::FeatureMips32r6])
     EFlags |= ELF::EF_MIPS_NAN2008;
 
   if (STI.getTargetTriple().isNanoMips()) {

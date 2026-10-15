@@ -1,5 +1,5 @@
-; RUN: llc -mtriple=mips-linux-gnu -mattr=-nan2008 < %s | FileCheck %s
-; RUN: llc -mtriple=mips-linux-gnu -mattr=+nan2008 < %s | FileCheck %s
+; RUN: llc -mtriple=mips-linux-gnu < %s | FileCheck %s
+; RUN: llc -mtriple=mipsisa32r6-linux-gnu < %s | FileCheck %s
 
 ; Make sure that lowering does not corrupt the value of NaN values,
 ; regardless of what the NaN mode is.

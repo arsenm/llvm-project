@@ -127,9 +127,6 @@ class MipsSubtarget : public MipsGenSubtargetInfo {
   /// This corresponds to -modd-spreg and -mno-odd-spreg
   bool UseOddSPReg;
 
-  // IsNan2008 - IEEE 754-2008 NaN encoding.
-  bool IsNaN2008bit;
-
   // IsGP64bit - General-purpose registers are 64 bits wide
   bool IsGP64bit;
 
@@ -329,7 +326,6 @@ public:
   bool isFP64bit() const { return IsFP64bit; }
   bool useOddSPReg() const { return UseOddSPReg; }
   bool noOddSPReg() const { return !UseOddSPReg; }
-  bool isNaN2008() const { return IsNaN2008bit; }
   bool inAbs2008Mode() const { return Abs2008; }
   bool isGP64bit() const { return IsGP64bit; }
   bool isGP32bit() const { return !IsGP64bit; }

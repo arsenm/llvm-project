@@ -107,7 +107,7 @@ public:
   void setFeatures(const FeatureBitset &Features_) { Features = Features_; }
 
   // Set of features that are either architecture features or referenced
-  // by them (e.g.: FeatureNaN2008 implied by FeatureMips32r6).
+  // by them (e.g.: FeatureFP64Bit implied by FeatureMips32r6).
   // The full table can be found in MipsGenSubtargetInfo.inc (MipsFeatureKV[]).
   // The reason we need this mask is explained in the selectArch function.
   // FIXME: Ideally we would like TableGen to generate this information.
@@ -131,7 +131,7 @@ const FeatureBitset MipsAssemblerOptions::AllArchRelatedMask = {
     Mips::FeatureMips64,     Mips::FeatureMips64r2,   Mips::FeatureMips64r3,
     Mips::FeatureMips64r5,   Mips::FeatureMips64r6,   Mips::FeatureCnMips,
     Mips::FeatureCnMipsP,    Mips::FeatureFP64Bit,    Mips::FeatureGP64Bit,
-    Mips::FeatureNaN2008,    Mips::FeatureNanoMips};
+    Mips::FeatureNanoMips};
 
 namespace {
 

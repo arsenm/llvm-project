@@ -1,54 +1,56 @@
 ; Check the emission of directives at the start of an asm file.
 
+; RUN: split-file %s %t
+
 ; ### O32 ABI ###
 ; RUN: llc -filetype=asm -mtriple mips-unknown-linux -mcpu=mips32 \
-; RUN: -relocation-model=static %s -o - | \
+; RUN: -relocation-model=static %t/legacy.ll -o - | \
 ; RUN:   FileCheck -DNAN=legacy -DABI=32 -check-prefixes=CHECK,STATIC-O32 %s
 
 ; RUN: llc -filetype=asm -mtriple mips-unknown-linux -mcpu=mips32 \
-; RUN: -relocation-model=pic %s -o - | \
+; RUN: -relocation-model=pic %t/legacy.ll -o - | \
 ; RUN:   FileCheck -DNAN=legacy -DABI=32 -check-prefixes=CHECK,PIC-O32 %s
 
 ; RUN: llc -filetype=asm -mtriple mips-unknown-linux -mcpu=mips32 \
-; RUN: -relocation-model=static -mattr=+nan2008 %s -o - | \
+; RUN: -relocation-model=static %t/nan2008.ll -o - | \
 ; RUN:   FileCheck -DNAN=2008 -DABI=32 -check-prefixes=CHECK,STATIC-O32 %s
 
 ; RUN: llc -filetype=asm -mtriple mips-unknown-linux -mcpu=mips32 \
-; RUN: -relocation-model=pic -mattr=+nan2008 %s -o - | \
+; RUN: -relocation-model=pic %t/nan2008.ll -o - | \
 ; RUN:   FileCheck -DNAN=2008 -DABI=32 -check-prefixes=CHECK,PIC-O32 %s
 
 ; ### N32 ABI ###
 ; RUN: llc -filetype=asm -mtriple mips64-unknown-linux -mcpu=mips64 \
-; RUN: -relocation-model=static -target-abi n32 %s -o - | \
+; RUN: -relocation-model=static -target-abi n32 %t/legacy.ll -o - | \
 ; RUN:   FileCheck -DNAN=legacy -DABI=N32 -check-prefixes=CHECK,STATIC-N32 %s
 
 ; RUN: llc -filetype=asm -mtriple mips64-unknown-linux -mcpu=mips64 \
-; RUN: -relocation-model=pic -target-abi n32 %s -o - | \
+; RUN: -relocation-model=pic -target-abi n32 %t/legacy.ll -o - | \
 ; RUN:   FileCheck -DNAN=legacy -DABI=N32 -check-prefixes=CHECK,PIC-N32 %s
 
 ; RUN: llc -filetype=asm -mtriple mips64-unknown-linux -mcpu=mips64 \
-; RUN: -relocation-model=static -target-abi n32 -mattr=+nan2008 %s -o - | \
+; RUN: -relocation-model=static -target-abi n32 %t/nan2008.ll -o - | \
 ; RUN:   FileCheck -DNAN=2008 -DABI=N32 -check-prefixes=CHECK,STATIC-N32 %s
 
 ; RUN: llc -filetype=asm -mtriple mips64-unknown-linux -mcpu=mips64 \
-; RUN: -relocation-model=pic -target-abi n32 -mattr=+nan2008 %s -o - | \
+; RUN: -relocation-model=pic -target-abi n32 %t/nan2008.ll -o - | \
 ; RUN:   FileCheck -DNAN=2008 -DABI=N32 -check-prefixes=CHECK,PIC-N32 %s
 
 ; ### N64 ABI ###
 ; RUN: llc -filetype=asm -mtriple mips64-unknown-linux -mcpu=mips64 \
-; RUN: -relocation-model=static -target-abi n64 %s -o - | \
+; RUN: -relocation-model=static -target-abi n64 %t/legacy.ll -o - | \
 ; RUN:   FileCheck -DNAN=legacy -DABI=64 -check-prefixes=CHECK,STATIC-N64 %s
 
 ; RUN: llc -filetype=asm -mtriple mips64-unknown-linux -mcpu=mips64 \
-; RUN: -relocation-model=pic -target-abi n64 %s -o - | \
+; RUN: -relocation-model=pic -target-abi n64 %t/legacy.ll -o - | \
 ; RUN:   FileCheck -DNAN=legacy -DABI=64 -check-prefixes=CHECK,PIC-N64 %s
 
 ; RUN: llc -filetype=asm -mtriple mips64-unknown-linux -mcpu=mips64 \
-; RUN: -relocation-model=static -target-abi n64 -mattr=+nan2008 %s -o - | \
+; RUN: -relocation-model=static -target-abi n64 %t/nan2008.ll -o - | \
 ; RUN:   FileCheck -DNAN=2008 -DABI=64 -check-prefixes=CHECK,STATIC-N64 %s
 
 ; RUN: llc -filetype=asm -mtriple mips64-unknown-linux -mcpu=mips64 \
-; RUN: -relocation-model=pic -target-abi n64 -mattr=+nan2008 %s -o - | \
+; RUN: -relocation-model=pic -target-abi n64 %t/nan2008.ll -o - | \
 ; RUN:   FileCheck -DNAN=2008 -DABI=64 -check-prefixes=CHECK,PIC-N64 %s
 
 ; STATIC-O32: .abicalls
@@ -73,3 +75,7 @@
 ; CHECK: .nan [[NAN]]
 ; CHECK: .text
 ; CHECK: .file
+
+;--- legacy.ll
+;--- nan2008.ll
+target datalayout = "Nq"

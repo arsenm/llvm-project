@@ -912,6 +912,13 @@ void tools::getTargetFeatures(const Driver &D, const llvm::Triple &Triple,
   case llvm::Triple::mips64:
   case llvm::Triple::mips64el:
     mips::getMIPSTargetFeatures(D, Triple, Args, Features);
+    // The assembler selects the NaN encoding with the .nan directive.
+    if (ForAS) {
+      llvm::erase_if(Features, [](StringRef Feature) {
+        return Feature == "+nan2008" || Feature == "-nan2008";
+      });
+    }
+
     break;
   case llvm::Triple::arm:
   case llvm::Triple::armeb:
