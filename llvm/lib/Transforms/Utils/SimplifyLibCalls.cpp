@@ -4215,7 +4215,9 @@ static Value *optimizeNaN(CallInst *CI) {
   else if (CharSeq.getAsInteger(0, Fill))
     return nullptr;
 
-  return ConstantFP::getQNaN(CI->getType(), /*Negative=*/false, &Fill);
+  return ConstantFP::getQuietNaN(CI->getType(),
+                                 CI->getDataLayout().getNaNEncoding(),
+                                 /*Negative=*/false, &Fill);
 }
 
 Value *LibCallSimplifier::optimizeFloatingPointLibCall(CallInst *CI,
