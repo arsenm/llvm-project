@@ -39,7 +39,7 @@ bool InstCombinerImpl::SimplifyDemandedInstructionFPClass(Instruction &Inst) {
 
 /// For floating-point classes that resolve to a single bit pattern, return that
 /// value.
-static Constant *getFPClassConstant(Type *Ty, FPClassTest Mask,
+static Constant *getFPClassConstant(Type *Ty, FPClassTest Mask, NaNEncoding Enc,
                                     bool IsCanonicalizing = false) {
   if (Mask == fcNone)
     return PoisonValue::get(Ty);
@@ -53,7 +53,7 @@ static Constant *getFPClassConstant(Type *Ty, FPClassTest Mask,
 
   // Turn any possible snans into quiet if we can.
   if (Mask == fcNan && IsCanonicalizing)
-    return ConstantFP::getQNaN(Ty);
+    return ConstantFP::getQuietNaN(Ty, Enc);
 
   switch (Mask) {
   case fcNegZero:
@@ -64,7 +64,7 @@ static Constant *getFPClassConstant(Type *Ty, FPClassTest Mask,
     return ConstantFP::getInfinity(Ty, true);
   case fcQNan:
     // Payload bits cannot be dropped for pure signbit operations.
-    return IsCanonicalizing ? ConstantFP::getQNaN(Ty) : nullptr;
+    return IsCanonicalizing ? ConstantFP::getQuietNaN(Ty, Enc) : nullptr;
   default:
     return nullptr;
   }
@@ -136,8 +136,9 @@ static Value *simplifyDemandedFPClassResult(Instruction *FPOp,
                                             KnownFPClass &Known,
                                             ArrayRef<KnownFPClass> KnownSrcs) {
   FPClassTest ValidResults = DemandedMask & Known.getKnownFPClasses();
-  Constant *SingleVal = getFPClassConstant(FPOp->getType(), ValidResults,
-                                           /*IsCanonicalizing=*/true);
+  Constant *SingleVal = getFPClassConstant(
+      FPOp->getType(), ValidResults, FPOp->getDataLayout().getNaNEncoding(),
+      /*IsCanonicalizing=*/true);
   if (SingleVal)
     return SingleVal;
 
@@ -299,6 +300,7 @@ simplifyDemandedFPClassMinMax(KnownFPClass &Known, Intrinsic::ID IID,
   Known.knownNot(~DemandedMask);
 
   return getFPClassConstant(CI->getType(), Known.getKnownFPClasses(),
+                            CI->getDataLayout().getNaNEncoding(),
                             /*IsCanonicalizing=*/true);
 }
 
@@ -519,6 +521,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     Known.knownNot(~DemandedMask);
 
     if (Constant *SingleVal = getFPClassConstant(VTy, Known.getKnownFPClasses(),
+                                                 DL.getNaNEncoding(),
                                                  /*IsCanonicalizing=*/true))
       return SingleVal;
 
@@ -589,6 +592,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       Known.knownNot(~DemandedMask);
 
       if (Constant *Folded = getFPClassConstant(VTy, Known.getKnownFPClasses(),
+                                                DL.getNaNEncoding(),
                                                 /*IsCanonicalizing=*/true))
         return Folded;
 
@@ -707,6 +711,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     Known.knownNot(~DemandedMask);
 
     if (Constant *SingleVal = getFPClassConstant(VTy, Known.getKnownFPClasses(),
+                                                 DL.getNaNEncoding(),
                                                  /*IsCanonicalizing=*/true))
       return SingleVal;
 
@@ -738,7 +743,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       Value *IsInfOrZeroOrNan = Builder.CreateOr(IsInfOrNan, IsZeroOrNan);
 
       return Builder.CreateSelectFMFWithUnknownProfile(
-          IsInfOrZeroOrNan, ConstantFP::getQNaN(VTy),
+          IsInfOrZeroOrNan, ConstantFP::getQuietNaN(VTy, DL.getNaNEncoding()),
           ConstantFP::get(
               VTy, APFloat::getOne(VTy->getScalarType()->getFltSemantics())),
           FMF, DEBUG_TYPE);
@@ -848,6 +853,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     Known.knownNot(~DemandedMask);
 
     if (Constant *SingleVal = getFPClassConstant(VTy, Known.getKnownFPClasses(),
+                                                 DL.getNaNEncoding(),
                                                  /*IsCanonicalizing=*/true))
       return SingleVal;
 
@@ -1104,7 +1110,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
         // Only need nan propagation.
         if ((DemandedMask & ~fcNan) == fcNone)
-          return ConstantFP::getQNaN(VTy);
+          return ConstantFP::getQuietNaN(VTy, DL.getNaNEncoding());
 
         return CI->getArgOperand(0);
       }
@@ -1278,7 +1284,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       // fcPosNormal.
       if (KnownSrc.isKnownNever(fcPositive) &&
           KnownSrc.isKnownNeverLogicalZero(Mode))
-        return ConstantFP::getQNaN(VTy);
+        return ConstantFP::getQuietNaN(VTy, DL.getNaNEncoding());
 
       Known = KnownFPClass::sqrt(KnownSrc, Mode);
       Known.knownNot(~DemandedMask);
@@ -1435,9 +1441,9 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
       Known.knownNot(~DemandedMask);
 
-      if (Constant *SingleVal =
-              getFPClassConstant(VTy, Known.getKnownFPClasses(),
-                                 /*IsCanonicalizing=*/true))
+      if (Constant *SingleVal = getFPClassConstant(
+              VTy, Known.getKnownFPClasses(), DL.getNaNEncoding(),
+              /*IsCanonicalizing=*/true))
         return SingleVal;
 
       if ((IID == Intrinsic::trunc || IsRoundNearestOrTrunc) &&
@@ -1517,8 +1523,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
         Known = KnownFPClass::canonicalize(KnownSrc, Flt, Mode);
         Known.knownNot(~DemandedMask);
 
-        if (Constant *SingleVal =
-                getFPClassConstant(VTy, Known.getKnownFPClasses()))
+        if (Constant *SingleVal = getFPClassConstant(
+                VTy, Known.getKnownFPClasses(), DL.getNaNEncoding()))
           return SingleVal;
 
         // For IEEE handling, there is only a bit change for nan inputs, so we
@@ -1661,9 +1667,9 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
           Known = KnownFPClass::frexp_mant(KnownSrc, Mode);
           Known.setKnownFPClasses(Known.getKnownFPClasses() & DemandedMask);
 
-          if (Constant *SingleVal =
-                  getFPClassConstant(VTy, Known.getKnownFPClasses(),
-                                     /*IsCanonicalizing=*/true))
+          if (Constant *SingleVal = getFPClassConstant(
+                  VTy, Known.getKnownFPClasses(), DL.getNaNEncoding(),
+                  /*IsCanonicalizing=*/true))
             return SingleVal;
 
           // frexp returns zero, infinity, and NaN inputs unchanged.
@@ -1731,7 +1737,8 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
     break;
   }
 
-  return getFPClassConstant(VTy, Known.getKnownFPClasses());
+  return getFPClassConstant(VTy, Known.getKnownFPClasses(),
+                            DL.getNaNEncoding());
 }
 
 /// Helper routine of SimplifyDemandedUseFPClass. It computes Known
@@ -1869,7 +1876,8 @@ Value *InstCombinerImpl::SimplifyMultipleUseDemandedFPClass(
     break;
   }
 
-  return getFPClassConstant(I->getType(), Known.getKnownFPClasses());
+  return getFPClassConstant(I->getType(), Known.getKnownFPClasses(),
+                            DL.getNaNEncoding());
 }
 
 bool InstCombinerImpl::SimplifyDemandedFPClass(Instruction *I, unsigned OpNo,
@@ -1908,7 +1916,8 @@ bool InstCombinerImpl::SimplifyDemandedFPClass(Instruction *I, unsigned OpNo,
     if (isa<Constant>(V))
       return false;
 
-    Value *FoldedToConst = getFPClassConstant(VTy, Known.getKnownFPClasses());
+    Value *FoldedToConst =
+        getFPClassConstant(VTy, Known.getKnownFPClasses(), DL.getNaNEncoding());
     if (!FoldedToConst || FoldedToConst == V)
       return false;
 
