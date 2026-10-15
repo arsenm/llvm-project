@@ -1367,14 +1367,15 @@ void GISelValueTracking::computeKnownFPClass(Register R,
   if (auto Cst = GFConstant::getConstant(R, MRI)) {
     switch (Cst->getKind()) {
     case GFConstant::GFConstantKind::Scalar: {
-      Known = KnownFPClass(Cst->getScalarValue());
+      Known = KnownFPClass(
+          Cst->getScalarValue().withNaNEncoding(DL.getNaNEncoding()));
       break;
     }
     case GFConstant::GFConstantKind::FixedVector: {
       Known = KnownFPClass::getEmpty();
 
       for (const APFloat &C : *Cst)
-        Known |= KnownFPClass(C);
+        Known |= KnownFPClass(C.withNaNEncoding(DL.getNaNEncoding()));
 
       break;
     }
@@ -2013,7 +2014,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       if (RHSCst && RHSCst->getKind() == GFConstant::GFConstantKind::Scalar) {
         KnownFPClass KnownLHS;
         computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownLHS, Depth + 1);
-        Known = KnownFPClass::fmul(KnownLHS, RHSCst->getScalarValue(), Mode);
+        Known = KnownFPClass::fmul(
+            KnownLHS,
+            RHSCst->getScalarValue().withNaNEncoding(DL.getNaNEncoding()),
+            Mode);
       } else {
         KnownFPClass KnownLHS, KnownRHS;
         computeKnownFPClass(RHS, DemandedElts, fcAllFlags, KnownRHS, Depth + 1);
