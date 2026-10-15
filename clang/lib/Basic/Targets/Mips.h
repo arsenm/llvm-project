@@ -16,6 +16,7 @@
 #include "OSTargets.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Basic/TargetOptions.h"
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/TargetParser/Triple.h"
 
@@ -65,7 +66,10 @@ public:
     else
       setABI("n64");
 
-    CPU = ABI == "o32" ? "mips32r2" : "mips64r2";
+    if (Triple.getSubArch() == llvm::Triple::MipsSubArch_r6)
+      CPU = ABI == "o32" ? "mips32r6" : "mips64r6";
+    else
+      CPU = ABI == "o32" ? "mips32r2" : "mips64r2";
 
     CanUseBSDABICalls = Triple.isOSFreeBSD() ||
                         Triple.isOSOpenBSD();
@@ -401,7 +405,9 @@ public:
     if (!HasLLSC)
       MaxAtomicInlineWidth = 0;
 
-    resetDataLayout();
+    resetDataLayout(getTriple().computeDataLayout(
+        getABI(), IsNan2008 ? llvm::NaNEncoding::QuietMSB
+                            : llvm::NaNEncoding::SignalingMSB));
 
     return true;
   }

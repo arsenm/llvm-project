@@ -2,7 +2,7 @@
 ; RUN: opt < %s -passes=loop-reduce,loop-term-fold -S | FileCheck %s --check-prefix=CHECK-OPT
 ; RUN: llc < %s -o - | FileCheck %s --check-prefix=CHECK-LLC
 
-target datalayout = "E-m:m-p:32:32-i8:8:32-i16:16:32-i64:64-n32-S64"
+target datalayout = "E-m:m-p:32:32-i8:8:32-i16:16:32-i64:64-n32-S64-Ns"
 target triple = "mips-unknown-linux-gnu"
 
 @x = dso_local local_unnamed_addr global [128000 x i32] zeroinitializer, align 4

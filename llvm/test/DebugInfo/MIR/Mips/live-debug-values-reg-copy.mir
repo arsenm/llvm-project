@@ -16,7 +16,7 @@
 --- |
   ; ModuleID = 'live-debug-values-reg-copy.ll'
   source_filename = "live-debug-values-reg-copy.c"
-  target datalayout = "E-m:e-i8:8:32-i16:16:32-i64:64-n32:64-S128"
+  target datalayout = "E-m:e-i8:8:32-i16:16:32-i64:64-n32:64-S128-Ns"
   target triple = "mips64-octeon-linux"
 
   define float @foo(float %arg1, i32 signext %arg2) local_unnamed_addr !dbg !8 {

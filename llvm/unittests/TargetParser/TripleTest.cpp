@@ -1717,6 +1717,16 @@ TEST(TripleTest, NaNEncodingDataLayout) {
   EXPECT_EQ(Default + "-Ns",
             T.computeDataLayout("", NaNEncoding::SignalingMSB));
 
+  // MIPS used the legacy encoding before release 6.
+  EXPECT_EQ(NaNEncoding::SignalingMSB,
+            Triple("mipsel-linux-gnu").getDefaultNaNEncoding());
+  EXPECT_EQ(NaNEncoding::SignalingMSB,
+            Triple("mips64-linux-gnuabi64").getDefaultNaNEncoding());
+  EXPECT_EQ(NaNEncoding::QuietMSB,
+            Triple("mipsisa32r6el-linux-gnu").getDefaultNaNEncoding());
+  EXPECT_EQ(NaNEncoding::QuietMSB,
+            Triple("mipsisa64r6-linux-gnu").getDefaultNaNEncoding());
+
   // Targets without a data layout only get the NaN encoding.
   EXPECT_EQ("Ns", Triple("kalimba-unknown-unknown")
                       .computeDataLayout("", NaNEncoding::SignalingMSB));

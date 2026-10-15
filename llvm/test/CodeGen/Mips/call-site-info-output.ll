@@ -53,7 +53,7 @@
 
 ; ModuleID = 'test/CodeGen/Mips/call-site-info-output.c'
 source_filename = "test/CodeGen/Mips/call-site-info-output.c"
-target datalayout = "E-m:m-p:32:32-i8:8:32-i16:16:32-i64:64-n32-S64"
+target datalayout = "E-m:m-p:32:32-i8:8:32-i16:16:32-i64:64-n32-S64-Ns"
 target triple = "mips-unknown-linux-gnu"
 ; Function Attrs: nounwind
 define dso_local i32 @fn2(i32 signext %a, i32 signext %b, i32 signext %c) local_unnamed_addr {

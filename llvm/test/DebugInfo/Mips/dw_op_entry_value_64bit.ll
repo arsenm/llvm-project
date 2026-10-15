@@ -27,7 +27,7 @@
 
 ; ModuleID = 'm.c'
 source_filename = "m.c"
-target datalayout = "E-m:e-i8:8:32-i16:16:32-i64:64-n32:64-S128"
+target datalayout = "E-m:e-i8:8:32-i16:16:32-i64:64-n32:64-S128-Ns"
 target triple = "mips64-unknown-linux-gnu"
 
 ; Function Attrs: nounwind

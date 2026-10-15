@@ -2605,6 +2605,9 @@ FloatABI::ABIType Triple::getDefaultFloatABI(StringRef ABIName) const {
 ThreadModel Triple::getDefaultThreadModel() const { return ThreadModel::POSIX; }
 
 NaNEncoding Triple::getDefaultNaNEncoding() const {
+  // MIPS used the opposite encoding before release 6.
+  if (isMIPS() && getSubArch() != MipsSubArch_r6)
+    return NaNEncoding::SignalingMSB;
   return NaNEncoding::QuietMSB;
 }
 

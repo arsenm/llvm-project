@@ -11,7 +11,7 @@
 # CHECK-COUNT-4: = SLL64_64
 
 --- |
-  target datalayout = "E-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128"
+  target datalayout = "E-m:e-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Ns"
   target triple = "mips64-unknown-unknown"
 
   define void @test() { ret void }

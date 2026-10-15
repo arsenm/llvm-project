@@ -4,7 +4,7 @@
 --- |
   ; ModuleID = '/Users/alex/cheri/llvm-project/llvm/test/CodeGen/Mips/delay-test.ll'
   source_filename = "/Users/alex/cheri/llvm-project/llvm/test/CodeGen/Mips/delay-test.ll"
-  target datalayout = "E-m:e-i8:8:32-i16:16:32-i64:64-n32:64-S128"
+  target datalayout = "E-m:e-i8:8:32-i16:16:32-i64:64-n32:64-S128-Ns"
   target triple = "mips64-unknown-freebsd"
 
   ; Function Attrs: nounwind

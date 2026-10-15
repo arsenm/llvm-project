@@ -21,7 +21,7 @@
 ; CHECK: 0x0000000000000050      5      0      1   0             0       0  is_stmt end_sequence
 
 
-target datalayout = "E-m:m-p:32:32-i8:8:32-i16:16:32-i64:64-n32-S64"
+target datalayout = "E-m:m-p:32:32-i8:8:32-i16:16:32-i64:64-n32-S64-Ns"
 target triple = "mips--linux-gnu"
 
 ; Function Attrs: nounwind

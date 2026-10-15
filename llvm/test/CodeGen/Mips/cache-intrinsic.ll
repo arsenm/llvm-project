@@ -1,5 +1,5 @@
 ; RUN: llc %s -o - | FileCheck %s
-target datalayout = "E-p:32:32:32-i1:8:8-i8:8:32-i16:16:32-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v64:64:64-n32-S64"
+target datalayout = "E-p:32:32:32-i1:8:8-i8:8:32-i16:16:32-i32:32:32-i64:64:64-f32:32:32-f64:64:64-v64:64:64-n32-S64-Ns"
 target triple = "mips--linux-gnu"
 
 @buffer = global [32 x i8] c"This is a largely unused buffer\00", align 1
