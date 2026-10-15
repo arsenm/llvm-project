@@ -32,6 +32,15 @@ FPClassTest llvm::fneg(FPClassTest Mask) {
   return NewMask;
 }
 
+FPClassTest llvm::swapQNanSNan(FPClassTest Mask) {
+  FPClassTest NewMask = Mask & ~fcNan;
+  if (Mask & fcQNan)
+    NewMask |= fcSNan;
+  if (Mask & fcSNan)
+    NewMask |= fcQNan;
+  return NewMask;
+}
+
 FPClassTest llvm::inverse_fabs(FPClassTest Mask) {
   FPClassTest NewMask = Mask & fcNan;
   if (Mask & fcPosZero)

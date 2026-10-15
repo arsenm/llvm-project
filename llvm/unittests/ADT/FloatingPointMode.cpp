@@ -413,6 +413,14 @@ TEST(FloatingPointModeTest, cannotOrderStrictlyGreater) {
   EXPECT_FALSE(cannotOrderStrictlyGreater(~fcNegInf, fcNegInf));
 }
 
+TEST(FloatingPointModeTest, swapQNanSNan) {
+  EXPECT_EQ(fcSNan, swapQNanSNan(fcQNan));
+  EXPECT_EQ(fcQNan, swapQNanSNan(fcSNan));
+  EXPECT_EQ(fcNan, swapQNanSNan(fcNan));
+  EXPECT_EQ(fcNone, swapQNanSNan(fcNone));
+  EXPECT_EQ(fcSNan | fcInf | fcZero, swapQNanSNan(fcQNan | fcInf | fcZero));
+}
+
 TEST(FloatingPointModeTest, cannotOrderStrictlyGreaterEq) {
   EXPECT_TRUE(cannotOrderStrictlyGreaterEq(fcNone, fcNone));
   EXPECT_FALSE(cannotOrderStrictlyGreaterEq(fcAllFlags, fcAllFlags));

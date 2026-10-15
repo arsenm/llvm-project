@@ -10697,6 +10697,13 @@ LegalizerHelper::lowerISFPCLASS(MachineInstr &MI) {
   unsigned BitSize = SrcTy.getScalarSizeInBits();
   const fltSemantics &Semantics = getFltSemanticForLLT(SrcTy.getScalarType());
 
+  // The expansion inspects NaN bits in the IEEE 754-2008 encoding.
+  if (MIRBuilder.getDataLayout().getNaNEncoding() ==
+          NaNEncoding::SignalingMSB &&
+      APFloat::isIEEELikeFP(Semantics)) {
+    Mask = swapQNanSNan(Mask);
+  }
+
   LLT IntTy = SrcTy.changeElementType(LLT::integer(BitSize));
   auto AsInt = SrcTy == IntTy ? MIRBuilder.buildCopy(IntTy, SrcReg)
                               : MIRBuilder.buildBitcast(IntTy, SrcReg);

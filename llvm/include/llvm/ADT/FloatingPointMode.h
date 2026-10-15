@@ -389,6 +389,9 @@ LLVM_ABI FPClassTest fneg(FPClassTest Mask);
 /// Return the test mask which returns true after fabs is applied to the value.
 LLVM_ABI FPClassTest inverse_fabs(FPClassTest Mask);
 
+/// Return \p Mask with fcQNan and fcSNan exchanged.
+LLVM_ABI FPClassTest swapQNanSNan(FPClassTest Mask);
+
 /// Return the test mask which returns true if the value could have the same set
 /// of classes, but with a different sign.
 LLVM_ABI FPClassTest unknown_sign(FPClassTest Mask);

@@ -10929,6 +10929,12 @@ SDValue TargetLowering::expandIS_FPCLASS(EVT ResultVT, SDValue Op,
   const llvm::fltSemantics &Semantics = FloatTy->getFltSemantics();
   bool IsF80 = (ScalarFloatVT == MVT::f80);
 
+  // The expansion inspects NaN bits in the IEEE 754-2008 encoding.
+  if (DAG.getDataLayout().getNaNEncoding() == NaNEncoding::SignalingMSB &&
+      APFloat::isIEEELikeFP(Semantics)) {
+    Test = swapQNanSNan(Test);
+  }
+
   // Some checks can be implemented using float comparisons, if floating point
   // exceptions are ignored.
   if (Flags.hasNoFPExcept() &&
