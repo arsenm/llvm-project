@@ -3692,6 +3692,14 @@ as follows:
       symbols do not receive a `_` prefix.
     * `a`: XCOFF mangling: Private symbols get a `L..` prefix.
 
+`N<encoding>`
+:   This specifies how quiet and signaling NaNs are distinguished by the most
+    significant bit of the trailing significand field (the "quiet bit"). The
+    options for `<encoding>` are:
+
+    * `q`: The bit is set for quiet NaNs, as specified by IEEE 754-2008.
+    * `s`: The bit is set for signaling NaNs, as used by legacy MIPS.
+
 `n<size1>:<size2>:<size3>...`
 :   This specifies a set of native integer widths for the target CPU in
     bits. For example, it might contain `n32` for 32-bit PowerPC,
@@ -3735,6 +3743,7 @@ specifications are given in this list:
 -  `p[n]:64:64:64` - Other address spaces are assumed to be the
    same as the default address space.
 -  `S0` - natural stack alignment is unspecified
+-  `Nq` - the quiet bit is set for quiet NaNs
 -  `i8:8:8` - i8 is 8-bit (byte) aligned as mandated
 -  `i16:16:16` - i16 is 16-bit aligned
 -  `i32:32:32` - i32 is 32-bit aligned
@@ -4376,9 +4385,10 @@ documentation for details.
 
 A floating-point NaN value consists of a sign bit, a quiet/signaling bit, and a
 payload (which makes up the rest of the mantissa except for the quiet/signaling
-bit). LLVM assumes that the quiet/signaling bit being set to `1` indicates a
-quiet NaN (QNaN), and a value of `0` indicates a signaling NaN (SNaN). In the
-following we will hence just call it the "quiet bit".
+bit). By default, the quiet/signaling bit being set to `1` indicates a quiet NaN
+(QNaN), and a value of `0` indicates a signaling NaN (SNaN). The
+{ref}`datalayout <langref_datalayout>` `N` specification may invert this
+meaning. In the following we will hence just call it the "quiet bit".
 
 The representation bits of a floating-point value do not mutate arbitrarily; in
 particular, if there is no floating-point operation being performed, NaN signs,

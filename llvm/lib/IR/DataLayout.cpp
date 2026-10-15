@@ -215,6 +215,7 @@ DataLayout &DataLayout::operator=(const DataLayout &Other) {
   StackNaturalAlign = Other.StackNaturalAlign;
   FunctionPtrAlign = Other.FunctionPtrAlign;
   TheFunctionPtrAlignType = Other.TheFunctionPtrAlignType;
+  TheNaNEncoding = Other.TheNaNEncoding;
   ManglingMode = Other.ManglingMode;
   LegalIntWidths = Other.LegalIntWidths;
   IntSpecs = Other.IntSpecs;
@@ -236,6 +237,7 @@ bool DataLayout::operator==(const DataLayout &Other) const {
          StackNaturalAlign == Other.StackNaturalAlign &&
          FunctionPtrAlign == Other.FunctionPtrAlign &&
          TheFunctionPtrAlignType == Other.TheFunctionPtrAlignType &&
+         TheNaNEncoding == Other.TheNaNEncoding &&
          ManglingMode == Other.ManglingMode &&
          LegalIntWidths == Other.LegalIntWidths && IntSpecs == Other.IntSpecs &&
          FloatSpecs == Other.FloatSpecs && VectorSpecs == Other.VectorSpecs &&
@@ -621,6 +623,22 @@ Error DataLayout::parseSpecification(
     if (Error Err = parseAlignment(Rest, Alignment, "ABI"))
       return Err;
     FunctionPtrAlign = Alignment;
+    break;
+  }
+  case 'N': { // NaN encoding.
+    if (Rest.size() != 1)
+      return createSpecFormatError("N<encoding>");
+    switch (Rest[0]) {
+    case 'q':
+      TheNaNEncoding = NaNEncoding::QuietMSB;
+      break;
+    case 's':
+      TheNaNEncoding = NaNEncoding::SignalingMSB;
+      break;
+    default:
+      return createStringError("unknown NaN encoding '" + Twine(Rest[0]) + "'");
+    }
+
     break;
   }
   case 'P': { // Function address space.

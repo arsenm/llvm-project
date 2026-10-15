@@ -67,6 +67,24 @@ TEST(DataLayoutTest, ParseMangling) {
                          FailedWithMessage("unknown mangling mode"));
 }
 
+TEST(DataLayoutTest, ParseNaNEncoding) {
+  for (StringRef Str : {"Nq", "Ns", "e-Ns-n32"})
+    EXPECT_THAT_EXPECTED(DataLayout::parse(Str), Succeeded());
+
+  for (StringRef Str : {"N", "Nqs", "N:q", "Nss"}) {
+    EXPECT_THAT_EXPECTED(
+        DataLayout::parse(Str),
+        FailedWithMessage(
+            "malformed specification, must be of the form \"N<encoding>\""));
+  }
+
+  for (StringRef Str : {"Ni", "NQ", "N0"}) {
+    EXPECT_THAT_EXPECTED(DataLayout::parse(Str),
+                         FailedWithMessage("unknown NaN encoding '" +
+                                           Str.substr(1).str() + "'"));
+  }
+}
+
 TEST(DataLayoutTest, ParseStackNaturalAlign) {
   for (StringRef Str : {"S8", "S32768"})
     EXPECT_THAT_EXPECTED(DataLayout::parse(Str), Succeeded());
@@ -771,6 +789,20 @@ TEST(DataLayoutTest, FunctionPtrAlign) {
   EXPECT_EQ(a, b);
   a = c;
   EXPECT_EQ(a, c);
+}
+
+TEST(DataLayoutTest, NaNEncoding) {
+  EXPECT_EQ(NaNEncoding::QuietMSB, DataLayout("").getNaNEncoding());
+  EXPECT_EQ(NaNEncoding::QuietMSB, DataLayout("Nq").getNaNEncoding());
+  EXPECT_EQ(NaNEncoding::SignalingMSB, DataLayout("Ns").getNaNEncoding());
+  EXPECT_EQ(NaNEncoding::QuietMSB, DataLayout("Ns-Nq").getNaNEncoding());
+  EXPECT_EQ(DataLayout(""), DataLayout("Nq"));
+  EXPECT_NE(DataLayout(""), DataLayout("Ns"));
+
+  DataLayout A(""), B("Ns");
+  A = B;
+  EXPECT_EQ(A, B);
+  EXPECT_EQ(NaNEncoding::SignalingMSB, A.getNaNEncoding());
 }
 
 TEST(DataLayoutTest, ValueOrABITypeAlignment) {

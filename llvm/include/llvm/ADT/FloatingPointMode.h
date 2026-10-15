@@ -333,6 +333,16 @@ inline raw_ostream &operator<<(raw_ostream &OS, DenormalFPEnv FPEnv) {
   return OS;
 }
 
+/// Encoding of quiet and signaling NaNs, determined by the meaning of the most
+/// significant bit of the trailing significand field.
+enum class NaNEncoding : uint8_t {
+  /// The bit is set for quiet NaNs, as specified by IEEE 754-2008.
+  QuietMSB,
+
+  /// The bit is set for signaling NaNs, as used by legacy MIPS.
+  SignalingMSB,
+};
+
 /// Floating-point class tests, supported by 'is_fpclass' intrinsic. Actual
 /// test may be an OR combination of basic tests.
 enum FPClassTest : unsigned {

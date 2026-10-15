@@ -22,6 +22,7 @@
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
@@ -119,6 +120,7 @@ private:
   MaybeAlign FunctionPtrAlign;
   FunctionPtrAlignType TheFunctionPtrAlignType =
       FunctionPtrAlignType::Independent;
+  NaNEncoding TheNaNEncoding = NaNEncoding::QuietMSB;
 
   enum ManglingModeT {
     MM_None,
@@ -267,6 +269,9 @@ public:
   FunctionPtrAlignType getFunctionPtrAlignType() const {
     return TheFunctionPtrAlignType;
   }
+
+  /// Return how quiet and signaling NaNs are distinguished.
+  NaNEncoding getNaNEncoding() const { return TheNaNEncoding; }
 
   unsigned getProgramAddressSpace() const { return ProgramAddrSpace; }
   unsigned getDefaultGlobalsAddressSpace() const {
