@@ -628,17 +628,10 @@ Error DataLayout::parseSpecification(
   case 'N': { // NaN encoding.
     if (Rest.size() != 1)
       return createSpecFormatError("N<encoding>");
-    switch (Rest[0]) {
-    case 'q':
-      TheNaNEncoding = NaNEncoding::QuietMSB;
-      break;
-    case 's':
-      TheNaNEncoding = NaNEncoding::SignalingMSB;
-      break;
-    default:
-      return createStringError("unknown NaN encoding '" + Twine(Rest[0]) + "'");
-    }
-
+    std::optional<NaNEncoding> Enc = parseNaNEncoding(Rest);
+    if (!Enc)
+      return createStringError("unknown NaN encoding '" + Rest + "'");
+    TheNaNEncoding = *Enc;
     break;
   }
   case 'P': { // Function address space.

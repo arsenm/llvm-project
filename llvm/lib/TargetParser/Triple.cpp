@@ -8,6 +8,7 @@
 
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/CodeGen.h"
@@ -2602,6 +2603,10 @@ FloatABI::ABIType Triple::getDefaultFloatABI(StringRef ABIName) const {
 }
 
 ThreadModel Triple::getDefaultThreadModel() const { return ThreadModel::POSIX; }
+
+NaNEncoding Triple::getDefaultNaNEncoding() const {
+  return NaNEncoding::QuietMSB;
+}
 
 LongDoubleFormat Triple::getDefaultLongDoubleFormat() const {
   switch (getArch()) {

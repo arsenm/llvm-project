@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/TargetParser/Triple.h"
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/CodeGen.h"
@@ -1705,6 +1706,20 @@ TEST(TripleTest, DefaultFloatABI) {
   EXPECT_EQ(FloatABI::Hard,
             Triple("riscv64-unknown-linux-gnu").getDefaultFloatABI());
   EXPECT_EQ(FloatABI::Hard, Triple("amdgpu-amd-amdhsa").getDefaultFloatABI());
+}
+
+TEST(TripleTest, NaNEncodingDataLayout) {
+  Triple T("x86_64-unknown-linux-gnu");
+  EXPECT_EQ(NaNEncoding::QuietMSB, T.getDefaultNaNEncoding());
+
+  std::string Default = T.computeDataLayout();
+  EXPECT_EQ(Default, T.computeDataLayout("", NaNEncoding::QuietMSB));
+  EXPECT_EQ(Default + "-Ns",
+            T.computeDataLayout("", NaNEncoding::SignalingMSB));
+
+  // Targets without a data layout only get the NaN encoding.
+  EXPECT_EQ("Ns", Triple("kalimba-unknown-unknown")
+                      .computeDataLayout("", NaNEncoding::SignalingMSB));
 }
 
 TEST(TripleTest, DefaultLongDoubleFormat) {

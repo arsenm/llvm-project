@@ -343,6 +343,14 @@ enum class NaNEncoding : uint8_t {
   SignalingMSB,
 };
 
+/// Parse the spelling of a NaN encoding used by the datalayout.
+inline std::optional<NaNEncoding> parseNaNEncoding(StringRef Str) {
+  return StringSwitch<std::optional<NaNEncoding>>(Str)
+      .Case("q", NaNEncoding::QuietMSB)
+      .Case("s", NaNEncoding::SignalingMSB)
+      .Default(std::nullopt);
+}
+
 /// Floating-point class tests, supported by 'is_fpclass' intrinsic. Actual
 /// test may be an OR combination of basic tests.
 enum FPClassTest : unsigned {

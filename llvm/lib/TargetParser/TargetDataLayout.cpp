@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/TargetParser/ARMTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
@@ -473,17 +474,18 @@ static std::string computeVEDataLayout(const Triple &T) {
          "v1024:64:64-v2048:64:64-v4096:64:64-v8192:64:64-v16384:64:64";
 }
 
-std::string Triple::computeDataLayout(StringRef ABIName) const {
-  switch (getArch()) {
+static std::string computeTargetDataLayout(const Triple &TT,
+                                           StringRef ABIName) {
+  switch (TT.getArch()) {
   case Triple::arm:
   case Triple::armeb:
   case Triple::thumb:
   case Triple::thumbeb:
-    return computeARMDataLayout(*this, ABIName);
+    return computeARMDataLayout(TT, ABIName);
   case Triple::aarch64:
   case Triple::aarch64_be:
   case Triple::aarch64_32:
-    return computeAArch64DataLayout(*this);
+    return computeAArch64DataLayout(TT);
   case Triple::arc:
     return "e-m:e-p:32:32-i1:8:32-i8:8:32-i16:16:32-i32:32:32-"
            "f32:32:32-i64:32-f64:32-a:0:32-n32";
@@ -491,9 +493,9 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
     return "e-P1-p:16:8-i8:8-i16:8-i32:8-i64:8-f32:8-f64:8-n8:16-a:8";
   case Triple::bpfel:
   case Triple::bpfeb:
-    return computeBPFDataLayout(*this);
+    return computeBPFDataLayout(TT);
   case Triple::csky:
-    return computeCSKYDataLayout(*this);
+    return computeCSKYDataLayout(TT);
   case Triple::dxil:
     return "e-m:e-ve-p:32:32-i1:32-i8:8-i16:16-i32:32-i64:64-f16:16-"
            "f32:32-f64:64-n8:16:32:64";
@@ -503,36 +505,36 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
            "v32:32:32-v64:64:64-v512:512:512-v1024:1024:1024-v2048:2048:2048";
   case Triple::loongarch32:
   case Triple::loongarch64:
-    return computeLoongArchDataLayout(*this);
+    return computeLoongArchDataLayout(TT);
   case Triple::m68k:
-    return computeM68kDataLayout(*this);
+    return computeM68kDataLayout(TT);
   case Triple::mips:
   case Triple::mipsel:
   case Triple::mips64:
   case Triple::mips64el:
   case Triple::nanomips:
-    return computeMipsDataLayout(*this, ABIName);
+    return computeMipsDataLayout(TT, ABIName);
   case Triple::msp430:
     return "e-m:e-p:16:16-i32:16-i64:16-f32:16-f64:16-a:8-n8:16-S16";
   case Triple::ppc:
   case Triple::ppcle:
   case Triple::ppc64:
   case Triple::ppc64le:
-    return computePowerDataLayout(*this, ABIName);
+    return computePowerDataLayout(TT, ABIName);
   case Triple::amdgpu:
   case Triple::r600:
-    return computeAMDDataLayout(*this);
+    return computeAMDDataLayout(TT);
   case Triple::riscv32:
   case Triple::riscv64:
   case Triple::riscv32be:
   case Triple::riscv64be:
-    return computeRISCVDataLayout(*this, ABIName);
+    return computeRISCVDataLayout(TT, ABIName);
   case Triple::sparc:
   case Triple::sparcv9:
   case Triple::sparcel:
-    return computeSparcDataLayout(*this);
+    return computeSparcDataLayout(TT);
   case Triple::systemz:
-    return computeSystemZDataLayout(*this);
+    return computeSystemZDataLayout(TT);
   case Triple::tce:
     return "E-p:32:32:32-i1:8:8-i8:8:32-i16:16:32-i32:32:32-i64:32:32-"
            "f16:16:16-f32:32:32-f64:32:32-v64:64:64-i128:128-v128:128:128-"
@@ -550,27 +552,27 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
            "v4096:4096:4096-a0:0:64-n64";
   case Triple::x86:
   case Triple::x86_64:
-    return computeX86DataLayout(*this);
+    return computeX86DataLayout(TT);
   case Triple::xcore:
     return "e-m:e-p:32:32-i1:8:32-i8:8:32-i16:16:32-i64:32-f64:32-a:0:32-n32";
   case Triple::xtensa:
     return "e-m:e-p:32:32-i8:8:32-i16:16:32-i64:64-n32";
   case Triple::nvptx:
   case Triple::nvptx64:
-    return computeNVPTXDataLayout(*this, ABIName);
+    return computeNVPTXDataLayout(TT, ABIName);
   case Triple::spir:
   case Triple::spir64:
   case Triple::spirv:
   case Triple::spirv32:
   case Triple::spirv64:
-    return computeSPIRVDataLayout(*this);
+    return computeSPIRVDataLayout(TT);
   case Triple::lanai:
     return computeLanaiDataLayout();
   case Triple::wasm32:
   case Triple::wasm64:
-    return computeWebAssemblyDataLayout(*this);
+    return computeWebAssemblyDataLayout(TT);
   case Triple::ve:
-    return computeVEDataLayout(*this);
+    return computeVEDataLayout(TT);
 
   case Triple::amdil:
   case Triple::amdil64:
@@ -588,4 +590,12 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
     return "";
   }
   llvm_unreachable("Invalid arch");
+}
+
+std::string Triple::computeDataLayout(StringRef ABIName,
+                                      std::optional<NaNEncoding> NaNEnc) const {
+  std::string Ret = computeTargetDataLayout(*this, ABIName);
+  if (NaNEnc.value_or(getDefaultNaNEncoding()) == NaNEncoding::SignalingMSB)
+    Ret += Ret.empty() ? "Ns" : "-Ns";
+  return Ret;
 }

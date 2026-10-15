@@ -1623,10 +1623,12 @@ void clang::emitBackendOutput(CompilerInstance &CI, CodeGenOptions &CGOpts,
 
   // Verify the module's DataLayout against the one the target computes for the
   // module's ABI. This respects the target-abi module flag rather than assuming
-  // the DataLayout is a fixed property of the target options.
+  // the DataLayout is a fixed property of the target options. The NaN encoding
+  // is selected by frontend options, so take it from the module.
   if (AsmHelper.TM) {
     std::string TDesc = M->getTargetTriple().computeDataLayout(
-        AsmHelper.TM->getTargetABIName(*M));
+        AsmHelper.TM->getTargetABIName(*M),
+        M->getDataLayout().getNaNEncoding());
     if (M->getDataLayout() != DataLayout(TDesc)) {
       Diags.Report(diag::err_data_layout_mismatch)
           << M->getDataLayout().getStringRepresentation() << TDesc;

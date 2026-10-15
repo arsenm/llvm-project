@@ -659,7 +659,16 @@ static int compileModule(char **argv, SmallVectorImpl<PassPlugin> &PluginList,
     // Set PGO options based on command line flags
     setPGOOptions(*Target);
 
-    return TheTriple.computeDataLayout(Options.MCOptions.getABIName());
+    // Keep the NaN encoding of a datalayout specified in the IR.
+    std::optional<NaNEncoding> NaNEnc;
+    if (!OldDLStr.empty()) {
+      if (Expected<DataLayout> OldDL = DataLayout::parse(OldDLStr))
+        NaNEnc = OldDL->getNaNEncoding();
+      else
+        consumeError(OldDL.takeError());
+    }
+
+    return TheTriple.computeDataLayout(Options.MCOptions.getABIName(), NaNEnc);
   };
   if (InputLanguage == "mir" ||
       (InputLanguage == "" && StringRef(InputFilename).ends_with(".mir"))) {

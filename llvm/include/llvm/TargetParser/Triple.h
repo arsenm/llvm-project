@@ -13,6 +13,7 @@
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/VersionTuple.h"
+#include <optional>
 
 // Some system headers or GCC predefined macros conflict with identifiers in
 // this file.  Undefine them here.
@@ -21,6 +22,8 @@
 #undef sparc
 
 namespace llvm {
+
+enum class NaNEncoding : uint8_t;
 enum class ExceptionHandling;
 class Twine;
 
@@ -1276,6 +1279,10 @@ public:
   /// used when the "thread-model" module flag is absent.
   LLVM_ABI ThreadModel getDefaultThreadModel() const;
 
+  /// Returns the default NaN encoding for this target triple, i.e. the
+  /// encoding used when the "nan-encoding" module flag is absent.
+  LLVM_ABI NaNEncoding getDefaultNaNEncoding() const;
+
   /// Returns the default floating-point format for the "long double" type. A
   /// particular module may override this default.
   LLVM_ABI LongDoubleFormat getDefaultLongDoubleFormat() const;
@@ -1494,8 +1501,11 @@ public:
   LLVM_ABI ExceptionHandling getDefaultExceptionHandling() const;
 
   /// Compute the LLVM IR data layout string based on the triple. Some targets
-  /// customize the layout based on the ABIName string.
-  LLVM_ABI std::string computeDataLayout(StringRef ABIName = "") const;
+  /// customize the layout based on the ABIName string. \p NaNEnc overrides
+  /// the triple's default NaN encoding.
+  LLVM_ABI std::string
+  computeDataLayout(StringRef ABIName = "",
+                    std::optional<NaNEncoding> NaNEnc = std::nullopt) const;
 };
 
 } // namespace llvm
