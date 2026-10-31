@@ -393,7 +393,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
   assert(Depth <= MaxAnalysisRecursionDepth && "Limit Search Depth");
 
   if (auto *CFP = dyn_cast<ConstantFP>(V)) {
-    Known = KnownFPClass(CFP->getValueAPF());
+    Known =
+        KnownFPClass(CFP->getValueAPF().withNaNEncoding(Q.DL.getNaNEncoding()));
     return;
   }
 
@@ -432,7 +433,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         return;
       }
 
-      Known |= KnownFPClass(CElt->getValueAPF());
+      Known |= KnownFPClass(
+          CElt->getValueAPF().withNaNEncoding(Q.DL.getNaNEncoding()));
     }
     return;
   }
@@ -440,7 +442,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
   if (const auto *CDS = dyn_cast<ConstantDataSequential>(V)) {
     Known = KnownFPClass::getEmpty();
     for (size_t I = 0, E = CDS->getNumElements(); I != E; ++I)
-      Known |= KnownFPClass(CDS->getElementAsAPFloat(I));
+      Known |= KnownFPClass(
+          CDS->getElementAsAPFloat(I).withNaNEncoding(Q.DL.getNaNEncoding()));
     return;
   }
 
@@ -454,7 +457,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         return;
       }
 
-      Known |= KnownFPClass(CFP->getValueAPF());
+      Known |= KnownFPClass(
+          CFP->getValueAPF().withNaNEncoding(Q.DL.getNaNEncoding()));
     }
 
     return;
@@ -1211,7 +1215,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     if (match(RHS, m_APFloat(CRHS))) {
       computeKnownFPClass(LHS, DemandedElts, fcAllFlags, KnownLHS, Q,
                           Depth + 1);
-      Known = KnownFPClass::fmul(KnownLHS, *CRHS, Mode);
+      Known = KnownFPClass::fmul(
+          KnownLHS, CRHS->withNaNEncoding(Q.DL.getNaNEncoding()), Mode);
     } else {
       computeKnownFPClass(RHS, DemandedElts, fcAllFlags, KnownRHS, Q,
                           Depth + 1);

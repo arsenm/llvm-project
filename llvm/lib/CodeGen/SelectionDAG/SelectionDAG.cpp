@@ -6284,7 +6284,8 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
   KnownFPClass Known;
 
   if (const auto *CFP = dyn_cast<ConstantFPSDNode>(Op))
-    return KnownFPClass(CFP->getValueAPF());
+    return KnownFPClass(
+        CFP->getValueAPF().withNaNEncoding(getDataLayout().getNaNEncoding()));
 
   if (Depth >= MaxRecursionDepth)
     return Known;
