@@ -49,11 +49,10 @@
 
 double d =  __builtin_nan("");
 
-// This call creates a QNAN double with an empty payload and then truncates.
-// llvm::APFloat does not know about the inverted quiet bit, so it sets the
-// quiet bit on conversion independently of the setting in clang.
+// This call creates a QNAN double with an empty payload and then truncates,
+// which keeps it quiet.
 
-// CHECK-NANLEGACY: float +nan(0x200000)
+// CHECK-NANLEGACY: float +snan(0x200000)
 // CHECK-NAN2008: float +qnan
 
 float f =  __builtin_nan("");

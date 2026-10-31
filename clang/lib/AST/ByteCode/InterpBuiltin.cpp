@@ -540,26 +540,13 @@ static bool interp__builtin_nan(InterpState &S, CodePtr OpPC,
           Call->getDirectCallee()->getReturnType());
 
   Floating Result = S.allocFloat(TargetSemantics);
-  if (S.getASTContext().getTargetInfo().isNan2008()) {
-    if (Signaling)
-      Result.copy(
-          llvm::APFloat::getSNaN(TargetSemantics, /*Negative=*/false, &Fill));
-    else
-      Result.copy(
-          llvm::APFloat::getQNaN(TargetSemantics, /*Negative=*/false, &Fill));
-  } else {
-    // Prior to IEEE 754-2008, architectures were allowed to choose whether
-    // the first bit of their significand was set for qNaN or sNaN. MIPS chose
-    // a different encoding to what became a standard in 2008, and for pre-
-    // 2008 revisions, MIPS interpreted sNaN-2008 as qNan and qNaN-2008 as
-    // sNaN. This is now known as "legacy NaN" encoding.
-    if (Signaling)
-      Result.copy(
-          llvm::APFloat::getQNaN(TargetSemantics, /*Negative=*/false, &Fill));
-    else
-      Result.copy(
-          llvm::APFloat::getSNaN(TargetSemantics, /*Negative=*/false, &Fill));
-  }
+  // The semantics of the type determine how NaNs are encoded.
+  if (Signaling)
+    Result.copy(
+        llvm::APFloat::getSNaN(TargetSemantics, /*Negative=*/false, &Fill));
+  else
+    Result.copy(
+        llvm::APFloat::getQNaN(TargetSemantics, /*Negative=*/false, &Fill));
 
   S.Stk.push<Floating>(Result);
   return true;

@@ -410,9 +410,15 @@ public:
       return Feature == "+nan2008" || Feature == "-nan2008";
     });
 
-    resetDataLayout(getTriple().computeDataLayout(
-        getABI(), IsNan2008 ? llvm::NaNEncoding::QuietMSB
-                            : llvm::NaNEncoding::SignalingMSB));
+    // NaNs use the selected encoding in every IEEE format.
+    llvm::NaNEncoding Enc = IsNan2008 ? llvm::NaNEncoding::QuietMSB
+                                      : llvm::NaNEncoding::SignalingMSB;
+    for (const llvm::fltSemantics **Format :
+         {&HalfFormat, &BFloat16Format, &FloatFormat, &DoubleFormat,
+          &LongDoubleFormat, &Float128Format})
+      *Format = &llvm::APFloat::getSemanticsWithNaNEncoding(**Format, Enc);
+
+    resetDataLayout(getTriple().computeDataLayout(getABI(), Enc));
 
     return true;
   }

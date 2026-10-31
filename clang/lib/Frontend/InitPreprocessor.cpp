@@ -96,6 +96,9 @@ template <typename T>
 static T PickFP(const llvm::fltSemantics *Sem, T IEEEHalfVal, T IEEESingleVal,
                 T IEEEDoubleVal, T X87DoubleExtendedVal, T PPCDoubleDoubleVal,
                 T IEEEQuadVal) {
+  // The NaN encoding does not affect these values.
+  Sem = &llvm::APFloat::getSemanticsWithNaNEncoding(
+      *Sem, llvm::NaNEncoding::QuietMSB);
   if (Sem == (const llvm::fltSemantics*)&llvm::APFloat::IEEEhalf())
     return IEEEHalfVal;
   if (Sem == (const llvm::fltSemantics*)&llvm::APFloat::IEEEsingle())
