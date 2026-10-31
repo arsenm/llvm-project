@@ -21,6 +21,7 @@
 #ifndef LLVM_IR_CONSTANTFOLD_H
 #define LLVM_IR_CONSTANTFOLD_H
 
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/Support/Compiler.h"
 #include <optional>
@@ -32,11 +33,12 @@ class Constant;
 class Type;
 
 // Constant fold various types of instruction...
+// Floating-point NaNs are interpreted and produced with the NaN encoding Enc.
 LLVM_ABI Constant *
 ConstantFoldCastInstruction(unsigned opcode, ///< The opcode of the cast
                             Constant *V,     ///< The source constant
-                            Type *DestTy     ///< The destination type
-);
+                            Type *DestTy,    ///< The destination type
+                            NaNEncoding Enc = NaNEncoding::QuietMSB);
 
 /// Attempt to constant fold a select instruction with the specified
 /// operands. The constant result is returned if successful; if not, null is
@@ -78,8 +80,9 @@ LLVM_ABI Constant *ConstantFoldInsertValueInstruction(Constant *Agg,
                                                       Constant *Val,
                                                       ArrayRef<unsigned> Idxs);
 LLVM_ABI Constant *ConstantFoldUnaryInstruction(unsigned Opcode, Constant *V);
-LLVM_ABI Constant *ConstantFoldBinaryInstruction(unsigned Opcode, Constant *V1,
-                                                 Constant *V2);
+LLVM_ABI Constant *
+ConstantFoldBinaryInstruction(unsigned Opcode, Constant *V1, Constant *V2,
+                              NaNEncoding Enc = NaNEncoding::QuietMSB);
 LLVM_ABI Constant *ConstantFoldCompareInstruction(CmpInst::Predicate Predicate,
                                                   Constant *C1, Constant *C2);
 LLVM_ABI Constant *

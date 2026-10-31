@@ -155,14 +155,14 @@ static Constant *FoldBitCast(Constant *V, Type *DestTy) {
 }
 
 static Constant *foldMaybeUndesirableCast(unsigned opc, Constant *V,
-                                          Type *DestTy) {
+                                          Type *DestTy, NaNEncoding Enc) {
   return ConstantExpr::isDesirableCastOp(opc)
              ? ConstantExpr::getCast(opc, V, DestTy)
-             : ConstantFoldCastInstruction(opc, V, DestTy);
+             : ConstantFoldCastInstruction(opc, V, DestTy, Enc);
 }
 
 Constant *llvm::ConstantFoldCastInstruction(unsigned opc, Constant *V,
-                                            Type *DestTy) {
+                                            Type *DestTy, NaNEncoding Enc) {
   if (isa<PoisonValue>(V))
     return PoisonValue::get(DestTy);
 
@@ -186,7 +186,7 @@ Constant *llvm::ConstantFoldCastInstruction(unsigned opc, Constant *V,
     if (CE->isCast()) {
       // Try hard to fold cast of cast because they are often eliminable.
       if (unsigned newOpc = foldConstantCastPair(opc, CE, DestTy))
-        return foldMaybeUndesirableCast(newOpc, CE->getOperand(0), DestTy);
+        return foldMaybeUndesirableCast(newOpc, CE->getOperand(0), DestTy, Enc);
     }
   }
 
@@ -200,7 +200,7 @@ Constant *llvm::ConstantFoldCastInstruction(unsigned opc, Constant *V,
     Type *DstEltTy = DestVecTy->getElementType();
     // Fast path for splatted constants.
     if (Constant *Splat = V->getSplatValue()) {
-      Constant *Res = foldMaybeUndesirableCast(opc, Splat, DstEltTy);
+      Constant *Res = foldMaybeUndesirableCast(opc, Splat, DstEltTy, Enc);
       if (!Res)
         return nullptr;
       return ConstantVector::getSplat(
@@ -214,7 +214,7 @@ Constant *llvm::ConstantFoldCastInstruction(unsigned opc, Constant *V,
                   e = cast<FixedVectorType>(V->getType())->getNumElements();
          i != e; ++i) {
       Constant *C = ConstantExpr::getExtractElement(V, ConstantInt::get(Ty, i));
-      Constant *Casted = foldMaybeUndesirableCast(opc, C, DstEltTy);
+      Constant *Casted = foldMaybeUndesirableCast(opc, C, DstEltTy, Enc);
       if (!Casted)
         return nullptr;
       res.push_back(Casted);
@@ -231,8 +231,9 @@ Constant *llvm::ConstantFoldCastInstruction(unsigned opc, Constant *V,
   case Instruction::FPExt:
     if (ConstantFP *FPC = dyn_cast<ConstantFP>(V)) {
       bool ignored;
-      APFloat Val = FPC->getValueAPF();
-      Val.convert(DestTy->getScalarType()->getFltSemantics(),
+      APFloat Val = FPC->getValueAPF().withNaNEncoding(Enc);
+      Val.convert(APFloat::getSemanticsWithNaNEncoding(
+                      DestTy->getScalarType()->getFltSemantics(), Enc),
                   APFloat::rmNearestTiesToEven, &ignored);
       return ConstantFP::get(DestTy, Val);
     }
@@ -636,7 +637,7 @@ Constant *llvm::ConstantFoldUnaryInstruction(unsigned Opcode, Constant *C) {
 }
 
 Constant *llvm::ConstantFoldBinaryInstruction(unsigned Opcode, Constant *C1,
-                                              Constant *C2) {
+                                              Constant *C2, NaNEncoding Enc) {
   assert(Instruction::isBinaryOp(Opcode) && "Non-binary instruction detected");
 
   // Simplify BinOps with their identity values first. They are no-ops and we
@@ -825,7 +826,7 @@ Constant *llvm::ConstantFoldBinaryInstruction(unsigned Opcode, Constant *C1,
     if (Instruction::isCommutative(Opcode))
       return ConstantExpr::isDesirableBinOp(Opcode)
                  ? ConstantExpr::get(Opcode, C2, C1)
-                 : ConstantFoldBinaryInstruction(Opcode, C2, C1);
+                 : ConstantFoldBinaryInstruction(Opcode, C2, C1, Enc);
   }
 
   if (ConstantInt *CI1 = dyn_cast<ConstantInt>(C1)) {
@@ -883,9 +884,8 @@ Constant *llvm::ConstantFoldBinaryInstruction(unsigned Opcode, Constant *C1,
       return C1;
   } else if (ConstantFP *CFP1 = dyn_cast<ConstantFP>(C1)) {
     if (ConstantFP *CFP2 = dyn_cast<ConstantFP>(C2)) {
-      const APFloat &C1V = CFP1->getValueAPF();
-      const APFloat &C2V = CFP2->getValueAPF();
-      APFloat C3V = C1V;  // copy for modification
+      APFloat C2V = CFP2->getValueAPF().withNaNEncoding(Enc);
+      APFloat C3V = CFP1->getValueAPF().withNaNEncoding(Enc);
       switch (Opcode) {
       default:
         break;
@@ -917,7 +917,7 @@ Constant *llvm::ConstantFoldBinaryInstruction(unsigned Opcode, Constant *C1,
         Constant *Res =
             ConstantExpr::isDesirableBinOp(Opcode)
                 ? ConstantExpr::get(Opcode, C1Splat, C2Splat)
-                : ConstantFoldBinaryInstruction(Opcode, C1Splat, C2Splat);
+                : ConstantFoldBinaryInstruction(Opcode, C1Splat, C2Splat, Enc);
         if (!Res)
           return nullptr;
         return ConstantVector::getSplat(VTy->getElementCount(), Res);
@@ -932,9 +932,10 @@ Constant *llvm::ConstantFoldBinaryInstruction(unsigned Opcode, Constant *C1,
         Constant *ExtractIdx = ConstantInt::get(Ty, i);
         Constant *LHS = ConstantExpr::getExtractElement(C1, ExtractIdx);
         Constant *RHS = ConstantExpr::getExtractElement(C2, ExtractIdx);
-        Constant *Res = ConstantExpr::isDesirableBinOp(Opcode)
-                            ? ConstantExpr::get(Opcode, LHS, RHS)
-                            : ConstantFoldBinaryInstruction(Opcode, LHS, RHS);
+        Constant *Res =
+            ConstantExpr::isDesirableBinOp(Opcode)
+                ? ConstantExpr::get(Opcode, LHS, RHS)
+                : ConstantFoldBinaryInstruction(Opcode, LHS, RHS, Enc);
         if (!Res)
           return nullptr;
         Result.push_back(Res);
@@ -960,7 +961,7 @@ Constant *llvm::ConstantFoldBinaryInstruction(unsigned Opcode, Constant *C1,
     // If C2 is a constant expr and C1 isn't, flop them around and fold the
     // other way if possible.
     if (Instruction::isCommutative(Opcode))
-      return ConstantFoldBinaryInstruction(Opcode, C2, C1);
+      return ConstantFoldBinaryInstruction(Opcode, C2, C1, Enc);
   }
 
   // i1 can be simplified in many cases.

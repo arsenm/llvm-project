@@ -1499,7 +1499,7 @@ Constant *llvm::ConstantFoldBinaryOpOperands(unsigned Opcode, Constant *LHS,
 
   if (ConstantExpr::isDesirableBinOp(Opcode))
     return ConstantExpr::get(Opcode, LHS, RHS);
-  return ConstantFoldBinaryInstruction(Opcode, LHS, RHS);
+  return ConstantFoldBinaryInstruction(Opcode, LHS, RHS, DL.getNaNEncoding());
 }
 
 static ConstantFP *flushDenormalConstant(Type *Ty, const APFloat &APF,
@@ -1751,7 +1751,7 @@ Constant *llvm::ConstantFoldCastOperand(unsigned Opcode, Constant *C,
 
   if (ConstantExpr::isDesirableCastOp(Opcode))
     return ConstantExpr::getCast(Opcode, C, DestTy);
-  return ConstantFoldCastInstruction(Opcode, C, DestTy);
+  return ConstantFoldCastInstruction(Opcode, C, DestTy, DL.getNaNEncoding());
 }
 
 Constant *llvm::ConstantFoldIntegerCast(Constant *C, Type *DestTy,
