@@ -1206,6 +1206,13 @@ ConstantFP *ConstantFP::getSNaN(Type *Ty, bool Negative, APInt *Payload) {
   return get(Ty, NaN);
 }
 
+ConstantFP *ConstantFP::getQuietNaN(Type *Ty, NaNEncoding Enc, bool Negative) {
+  const fltSemantics &Semantics = Ty->getScalarType()->getFltSemantics();
+  return get(
+      Ty, APFloat::getQNaN(APFloat::getSemanticsWithNaNEncoding(Semantics, Enc),
+                           Negative));
+}
+
 ConstantFP *ConstantFP::getZero(Type *Ty, bool Negative) {
   const fltSemantics &Semantics = Ty->getScalarType()->getFltSemantics();
   APFloat NegZero = APFloat::getZero(Semantics, Negative);

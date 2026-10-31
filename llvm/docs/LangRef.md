@@ -4388,7 +4388,8 @@ payload (which makes up the rest of the mantissa except for the quiet/signaling
 bit). By default, the quiet/signaling bit being set to `1` indicates a quiet NaN
 (QNaN), and a value of `0` indicates a signaling NaN (SNaN). The
 {ref}`datalayout <langref_datalayout>` `N` specification may invert this
-meaning. In the following we will hence just call it the "quiet bit".
+meaning. In the following we will hence just call it the "quiet bit", and say
+that it is set when it indicates a quiet NaN.
 
 The representation bits of a floating-point value do not mutate arbitrarily; in
 particular, if there is no floating-point operation being performed, NaN signs,
@@ -4406,6 +4407,8 @@ NaN value is returned: the result has a non-deterministic sign; the quiet bit
 and payload are non-deterministically chosen from the following set of options:
 
 - The quiet bit is set and the payload is all-zero. ("Preferred NaN" case)
+  With the `Ns` encoding, the preferred NaN instead has an all-one payload,
+  since the all-zero payload would encode an infinity.
 - The quiet bit is set and the payload is copied from any input operand that is
   a NaN. ("Quieting NaN propagation" case)
 - The quiet bit and payload are copied from any input operand that is a NaN.

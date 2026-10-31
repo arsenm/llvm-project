@@ -454,6 +454,9 @@ public:
                                       APInt *Payload = nullptr);
   LLVM_ABI static ConstantFP *getSNaN(Type *Ty, bool Negative = false,
                                       APInt *Payload = nullptr);
+  /// Get the default quiet NaN for \p Ty under the NaN encoding \p Enc.
+  LLVM_ABI static ConstantFP *getQuietNaN(Type *Ty, NaNEncoding Enc,
+                                          bool Negative = false);
   LLVM_ABI static ConstantFP *getZero(Type *Ty, bool Negative = false);
   static ConstantFP *getNegativeZero(Type *Ty) { return getZero(Ty, true); }
   LLVM_ABI static ConstantFP *getInfinity(Type *Ty, bool Negative = false);

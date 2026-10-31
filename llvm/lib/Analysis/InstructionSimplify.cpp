@@ -6025,7 +6025,7 @@ Value *llvm::simplifyFNegInst(Value *Op, FastMathFlags FMF,
 
 /// Try to propagate existing NaN values when possible. If not, replace the
 /// constant or elements in the constant with a canonical NaN.
-static Constant *propagateNaN(Constant *In) {
+static Constant *propagateNaN(Constant *In, NaNEncoding Enc) {
   Type *Ty = In->getType();
   if (auto *VecTy = dyn_cast<FixedVectorType>(Ty)) {
     unsigned NumElts = VecTy->getNumElements();
@@ -6034,13 +6034,14 @@ static Constant *propagateNaN(Constant *In) {
       Constant *EltC = In->getAggregateElement(i);
       // Poison elements propagate. NaN propagates except signaling is quieted.
       // Replace unknown or undef elements with canonical NaN.
-      if (EltC && isa<PoisonValue>(EltC))
+      if (EltC && isa<PoisonValue>(EltC)) {
         NewC[i] = EltC;
-      else if (EltC && EltC->isNaN())
-        NewC[i] = ConstantFP::get(
-            EltC->getType(), cast<ConstantFP>(EltC)->getValue().makeQuiet());
-      else
-        NewC[i] = ConstantFP::getNaN(VecTy->getElementType());
+      } else if (EltC && EltC->isNaN()) {
+        APFloat NaN = cast<ConstantFP>(EltC)->getValue().withNaNEncoding(Enc);
+        NewC[i] = ConstantFP::get(EltC->getType(), NaN.makeQuiet());
+      } else {
+        NewC[i] = ConstantFP::getQuietNaN(VecTy->getElementType(), Enc);
+      }
     }
     return ConstantVector::get(NewC);
   }
@@ -6048,7 +6049,7 @@ static Constant *propagateNaN(Constant *In) {
   // If it is not a fixed vector, but not a simple NaN either, return a
   // canonical NaN.
   if (!In->isNaN())
-    return ConstantFP::getNaN(Ty);
+    return ConstantFP::getQuietNaN(Ty, Enc);
 
   // If we known this is a NaN, and it's scalable vector, we must have a splat
   // on our hands. Grab that before splatting a QNaN constant.
@@ -6061,7 +6062,8 @@ static Constant *propagateNaN(Constant *In) {
 
   // Propagate an existing QNaN constant. If it is an SNaN, make it quiet, but
   // preserve the sign/payload.
-  return ConstantFP::get(Ty, cast<ConstantFP>(In)->getValue().makeQuiet());
+  return ConstantFP::get(
+      Ty, cast<ConstantFP>(In)->getValue().withNaNEncoding(Enc).makeQuiet());
 }
 
 /// Perform folds that are common to any floating-point operation. This implies
@@ -6095,12 +6097,12 @@ static Constant *simplifyFPOp(ArrayRef<Value *> Ops, FastMathFlags FMF,
       // (at least the exponent bits) are limited. Assume the undef is a
       // canonical NaN and propagate that.
       if (IsUndef)
-        return ConstantFP::getNaN(V->getType());
+        return ConstantFP::getQuietNaN(V->getType(), Q.DL.getNaNEncoding());
       if (IsNan)
-        return propagateNaN(cast<Constant>(V));
+        return propagateNaN(cast<Constant>(V), Q.DL.getNaNEncoding());
     } else if (ExBehavior != fp::ebStrict) {
       if (IsNan)
-        return propagateNaN(cast<Constant>(V));
+        return propagateNaN(cast<Constant>(V), Q.DL.getNaNEncoding());
     }
   }
   return nullptr;
@@ -6670,7 +6672,7 @@ static Value *simplifyLdexp(Value *Op0, Value *Op1, const SimplifyQuery &Q,
                             bool IsStrict) {
   // ldexp(undef, x) -> nan
   if (Q.isUndefValue(Op0))
-    return ConstantFP::getNaN(Op0->getType());
+    return ConstantFP::getQuietNaN(Op0->getType(), Q.DL.getNaNEncoding());
 
   if (!IsStrict) {
     // TODO: Could insert a canonicalize for strict
@@ -6698,7 +6700,8 @@ static Value *simplifyLdexp(Value *Op0, Value *Op1, const SimplifyQuery &Q,
 
   // TODO: Could quiet this with strictfp if the exception mode isn't strict.
   if (C && C->isNaN())
-    return ConstantFP::get(Op0->getType(), C->makeQuiet());
+    return ConstantFP::get(
+        Op0->getType(), C->withNaNEncoding(Q.DL.getNaNEncoding()).makeQuiet());
 
   // ldexp(x, 0) -> x
 
@@ -6927,7 +6930,7 @@ enum class MinMaxOptResult {
 // quieted), or to choose either option in the case of undef/poison.
 static MinMaxOptResult OptimizeConstMinMax(const Constant *RHSConst,
                                            const Intrinsic::ID IID,
-                                           FastMathFlags FMF,
+                                           FastMathFlags FMF, NaNEncoding Enc,
                                            Constant **OutNewConstVal) {
   assert(OutNewConstVal != nullptr);
 
@@ -6945,7 +6948,7 @@ static MinMaxOptResult OptimizeConstMinMax(const Constant *RHSConst,
   const ConstantFP *CFP = dyn_cast<ConstantFP>(RHSConst);
   if (!CFP)
     return MinMaxOptResult::CannotOptimize;
-  APFloat CAPF = CFP->getValueAPF();
+  APFloat CAPF = CFP->getValueAPF().withNaNEncoding(Enc);
 
   // minnum(x, qnan) -> x
   // maxnum(x, qnan) -> x
@@ -7410,7 +7413,8 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
 
         if (Constant *SplatVal = C->getSplatValue()) {
           // Handle splat vectors (including scalable vectors)
-          OptResult = OptimizeConstMinMax(SplatVal, IID, FMF, &NewConst);
+          OptResult = OptimizeConstMinMax(SplatVal, IID, FMF,
+                                          Q.DL.getNaNEncoding(), &NewConst);
           if (OptResult == MinMaxOptResult::UseNewConstVal)
             NewConst = ConstantVector::getSplat(ElemCount, NewConst);
 
@@ -7429,7 +7433,8 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
               OptResult = MinMaxOptResult::CannotOptimize;
               break;
             }
-            auto ElemResult = OptimizeConstMinMax(Elt, IID, FMF, &NewConst);
+            auto ElemResult = OptimizeConstMinMax(
+                Elt, IID, FMF, Q.DL.getNaNEncoding(), &NewConst);
             if (ElemResult == MinMaxOptResult::CannotOptimize ||
                 (ElemResult != OptResult &&
                  OptResult != MinMaxOptResult::UseEither &&
@@ -7446,7 +7451,8 @@ static Value *simplifyBinaryIntrinsic(Intrinsic::ID IID, Type *ReturnType,
         }
       } else {
         // Handle scalar inputs
-        OptResult = OptimizeConstMinMax(C, IID, FMF, &NewConst);
+        OptResult =
+            OptimizeConstMinMax(C, IID, FMF, Q.DL.getNaNEncoding(), &NewConst);
       }
 
       if (OptResult == MinMaxOptResult::UseOtherVal ||
