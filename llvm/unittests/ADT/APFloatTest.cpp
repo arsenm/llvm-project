@@ -104,6 +104,91 @@ TEST(APFloatTest, isSignaling) {
   EXPECT_TRUE(APFloat::getSNaN(APFloat::IEEEsingle(), true, &payload).isSignaling());
 }
 
+TEST(APFloatTest, SignalingMSBSemantics) {
+  const fltSemantics &Single = APFloat::IEEEsingleSignalingMSB();
+  const fltSemantics &Double = APFloat::IEEEdoubleSignalingMSB();
+  auto Float = [&](uint32_t Bits) { return APFloat(Single, APInt(32, Bits)); };
+  auto Bits = [](const APFloat &F) {
+    return F.bitcastToAPInt().getZExtValue();
+  };
+
+  EXPECT_TRUE(APFloat::isIEEELikeFP(Single));
+  EXPECT_EQ(NaNEncoding::SignalingMSB, APFloat::getNaNEncoding(Single));
+  EXPECT_EQ(&Single,
+            &APFloat::EnumToSemantics(APFloat::SemanticsToEnum(Single)));
+  EXPECT_EQ(&Single, &APFloat::getSemanticsWithNaNEncoding(
+                         APFloat::IEEEsingle(), NaNEncoding::SignalingMSB));
+  EXPECT_EQ(&APFloat::IEEEsingle(), &APFloat::getSemanticsWithNaNEncoding(
+                                        Single, NaNEncoding::QuietMSB));
+  EXPECT_EQ(&APFloat::x87DoubleExtended(),
+            &APFloat::getSemanticsWithNaNEncoding(APFloat::x87DoubleExtended(),
+                                                  NaNEncoding::SignalingMSB));
+
+  // Reinterpreting preserves every bit pattern.
+  for (uint32_t B : {0x7FC00000u, 0x7FBFFFFFu, 0xFF800001u, 0x3F800000u}) {
+    APFloat F = APFloat(APFloat::IEEEsingle(), APInt(32, B));
+    APFloat L = F.withNaNEncoding(NaNEncoding::SignalingMSB);
+    EXPECT_EQ(&Single, &L.getSemantics());
+    EXPECT_EQ(B, Bits(L));
+    EXPECT_EQ(B, Bits(L.withNaNEncoding(NaNEncoding::QuietMSB)));
+  }
+
+  APFloat SNaN = Float(0x7FC00000);
+  APFloat QNaN = Float(0x7FBFFFFF);
+  EXPECT_TRUE(SNaN.isSignaling());
+  EXPECT_FALSE(QNaN.isSignaling());
+  EXPECT_EQ(fcSNan, SNaN.classify());
+  EXPECT_EQ(fcQNan, QNaN.classify());
+
+  EXPECT_EQ(0x7FBFFFFFu, Bits(APFloat::getQNaN(Single)));
+  EXPECT_EQ(0x7FC00000u, Bits(APFloat::getSNaN(Single)));
+  EXPECT_EQ(0x7FBFFFFFu, Bits(SNaN.makeQuiet()));
+  EXPECT_EQ(0x7F800001u, Bits(Float(0x7FC00001).makeQuiet()));
+
+  // Arithmetic quiets a signaling NaN in this encoding and reports it.
+  APFloat R = SNaN;
+  EXPECT_EQ(APFloat::opInvalidOp,
+            R.add(APFloat(Single, "1.0"), APFloat::rmNearestTiesToEven));
+  EXPECT_FALSE(R.isSignaling());
+  EXPECT_EQ(0x7FBFFFFFu, Bits(R));
+  R = QNaN;
+  EXPECT_EQ(APFloat::opOK,
+            R.multiply(APFloat(Single, "2.0"), APFloat::rmNearestTiesToEven));
+  EXPECT_EQ(0x7FBFFFFFu, Bits(R));
+  R = Float(0x7FC00001);
+  EXPECT_EQ(APFloat::opInvalidOp, R.roundToIntegral(APFloat::rmTowardZero));
+  EXPECT_EQ(0x7F800001u, Bits(R));
+
+  // A quiet NaN is a number for minnum, a signaling NaN is not.
+  APFloat One(Single, "1.0");
+  EXPECT_EQ(0x3F800000u, Bits(minnum(QNaN, One)));
+  EXPECT_TRUE(minnum(SNaN, One).isNaN());
+  EXPECT_FALSE(minnum(SNaN, One).isSignaling());
+
+  // Conversions keep NaNs quiet when the encodings differ, and when a
+  // truncation drops every payload bit.
+  bool LosesInfo;
+  R = QNaN;
+  EXPECT_EQ(APFloat::opOK, R.convert(APFloat::IEEEdouble(),
+                                     APFloat::rmNearestTiesToEven, &LosesInfo));
+  EXPECT_TRUE(R.isNaN());
+  EXPECT_FALSE(R.isSignaling());
+  R = QNaN;
+  EXPECT_EQ(APFloat::opOK,
+            R.convert(Double, APFloat::rmNearestTiesToEven, &LosesInfo));
+  EXPECT_EQ(0x7FF7FFFFE0000000u, Bits(R));
+  R = APFloat(Double, APInt(64, 0x7FF0000000000001));
+  EXPECT_FALSE(R.isSignaling());
+  EXPECT_EQ(APFloat::opOK,
+            R.convert(Single, APFloat::rmNearestTiesToEven, &LosesInfo));
+  EXPECT_EQ(0x7FBFFFFFu, Bits(R));
+  R = APFloat(APFloat::IEEEsingle(), APInt(32, 0x7FC00000));
+  EXPECT_EQ(APFloat::opOK,
+            R.convert(Single, APFloat::rmNearestTiesToEven, &LosesInfo));
+  EXPECT_FALSE(R.isSignaling());
+  EXPECT_EQ(0x7F800000u, Bits(R) & 0x7FC00000u);
+}
+
 TEST(APFloatTest, IsLosslesslyConvertibleToSelf) {
   for (unsigned I = 0; I != APFloat::S_MaxSemantics + 1; ++I) {
     const fltSemantics &Semantics =

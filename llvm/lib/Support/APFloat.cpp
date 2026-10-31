@@ -397,6 +397,24 @@ constexpr fltSemantics APFloatBase::semFloat4E2M1FN = {
     false,
     &detail::initFromAPIntForSemantics<APFloatBase::S_Float4E2M1FN>,
     &detail::bitcastForSemantics<APFloatBase::S_Float4E2M1FN>};
+
+// Returns \p Sem with a set most significant bit of the trailing significand
+// marking signaling NaNs.
+static constexpr fltSemantics withSignalingMSB(fltSemantics Sem) {
+  Sem.nanQuietBit = NaNEncoding::SignalingMSB;
+  return Sem;
+}
+
+constexpr fltSemantics APFloatBase::semIEEEhalfSignalingMSB =
+    withSignalingMSB(semIEEEhalf);
+constexpr fltSemantics APFloatBase::semBFloatSignalingMSB =
+    withSignalingMSB(semBFloat);
+constexpr fltSemantics APFloatBase::semIEEEsingleSignalingMSB =
+    withSignalingMSB(semIEEEsingle);
+constexpr fltSemantics APFloatBase::semIEEEdoubleSignalingMSB =
+    withSignalingMSB(semIEEEdouble);
+constexpr fltSemantics APFloatBase::semIEEEquadSignalingMSB =
+    withSignalingMSB(semIEEEquad);
 constexpr fltSemantics APFloatBase::semBogus = {0, 0, 0, 0};
 
 constexpr const llvm::fltSemantics &
@@ -444,6 +462,16 @@ detail::EnumToSemanticsCE(APFloatBase::Semantics S) {
     return APFloatBase::Float6E2M3FN();
   case APFloatBase::S_Float4E2M1FN:
     return APFloatBase::Float4E2M1FN();
+  case APFloatBase::S_IEEEhalfSignalingMSB:
+    return APFloatBase::IEEEhalfSignalingMSB();
+  case APFloatBase::S_BFloatSignalingMSB:
+    return APFloatBase::BFloatSignalingMSB();
+  case APFloatBase::S_IEEEsingleSignalingMSB:
+    return APFloatBase::IEEEsingleSignalingMSB();
+  case APFloatBase::S_IEEEdoubleSignalingMSB:
+    return APFloatBase::IEEEdoubleSignalingMSB();
+  case APFloatBase::S_IEEEquadSignalingMSB:
+    return APFloatBase::IEEEquadSignalingMSB();
   }
   return APFloatBase::Bogus();
 }
@@ -499,8 +527,39 @@ APFloatBase::SemanticsToEnum(const llvm::fltSemantics &Sem) {
     return S_Float6E2M3FN;
   else if (&Sem == &llvm::APFloat::Float4E2M1FN())
     return S_Float4E2M1FN;
+  else if (&Sem == &llvm::APFloat::IEEEhalfSignalingMSB())
+    return S_IEEEhalfSignalingMSB;
+  else if (&Sem == &llvm::APFloat::BFloatSignalingMSB())
+    return S_BFloatSignalingMSB;
+  else if (&Sem == &llvm::APFloat::IEEEsingleSignalingMSB())
+    return S_IEEEsingleSignalingMSB;
+  else if (&Sem == &llvm::APFloat::IEEEdoubleSignalingMSB())
+    return S_IEEEdoubleSignalingMSB;
+  else if (&Sem == &llvm::APFloat::IEEEquadSignalingMSB())
+    return S_IEEEquadSignalingMSB;
   else
     llvm_unreachable("Unknown floating semantics");
+}
+
+const fltSemantics &
+APFloatBase::getSemanticsWithNaNEncoding(const fltSemantics &Sem,
+                                         NaNEncoding Enc) {
+  static constexpr std::pair<const fltSemantics *, const fltSemantics *>
+      Variants[] = {{&semIEEEhalf, &semIEEEhalfSignalingMSB},
+                    {&semBFloat, &semBFloatSignalingMSB},
+                    {&semIEEEsingle, &semIEEEsingleSignalingMSB},
+                    {&semIEEEdouble, &semIEEEdoubleSignalingMSB},
+                    {&semIEEEquad, &semIEEEquadSignalingMSB}};
+  for (auto [QuietMSB, SignalingMSB] : Variants) {
+    if (&Sem == QuietMSB || &Sem == SignalingMSB)
+      return Enc == NaNEncoding::QuietMSB ? *QuietMSB : *SignalingMSB;
+  }
+
+  return Sem;
+}
+
+NaNEncoding APFloatBase::getNaNEncoding(const fltSemantics &Sem) {
+  return Sem.nanQuietBit;
 }
 
 bool APFloatBase::isRepresentableBy(const fltSemantics &A,
@@ -649,7 +708,8 @@ bool APFloatBase::semanticsHasNaN(const fltSemantics &semantics) {
 
 bool APFloatBase::isIEEELikeFP(const fltSemantics &semantics) {
   // Keep in sync with Type::isIEEELikeFPTy
-  return SemanticsToEnum(semantics) <= S_IEEEquad;
+  return SemanticsToEnum(getSemanticsWithNaNEncoding(
+             semantics, NaNEncoding::QuietMSB)) <= S_IEEEquad;
 }
 
 bool APFloatBase::hasSignBitInMSB(const fltSemantics &semantics) {
@@ -1282,7 +1342,26 @@ void IEEEFloat::makeNaN(bool SNaN, bool Negative, const APInt *fill) {
   unsigned QNaNBit =
       (semantics->precision >= 2) ? (semantics->precision - 2) : 0;
 
-  if (SNaN) {
+  if (semantics->nanQuietBit == NaNEncoding::SignalingMSB) {
+    // The meaning of the quiet bit is inverted, so setting it makes a
+    // signaling NaN. A quiet NaN needs another payload bit to not be an
+    // infinity: the default quiet NaN of these targets sets every payload bit,
+    // and an explicit zero payload sets the next bit down, as for an IEEE
+    // signaling NaN below.
+    if (SNaN) {
+      APInt::tcSetBit(significand, QNaNBit);
+    } else {
+      APInt::tcClearBit(significand, QNaNBit);
+      if (APInt::tcIsZero(significand, numParts)) {
+        if (fill) {
+          APInt::tcSetBit(significand, QNaNBit - 1);
+        } else {
+          for (unsigned Bit = 0; Bit != QNaNBit; ++Bit)
+            APInt::tcSetBit(significand, Bit);
+        }
+      }
+    }
+  } else if (SNaN) {
     // We always have to clear the QNaN bit to make it an SNaN.
     APInt::tcClearBit(significand, QNaNBit);
 
@@ -2939,6 +3018,10 @@ APFloat::opStatus IEEEFloat::convert(const fltSemantics &toSemantics,
         makeQuiet();
         fs = opInvalidOp;
       } else {
+        // A quiet NaN stays quiet when the semantics mark quiet NaNs
+        // differently, or when a truncation drops every payload bit.
+        if (isSignaling() || APInt::tcIsZero(significandParts(), partCount()))
+          makeQuiet();
         fs = opOK;
       }
     }
@@ -3813,7 +3896,9 @@ APInt IEEEFloat::convertIEEEFloatToAPInt<APFloatBase::S_PPCDoubleDoubleLegacy>()
 template <APFloatBase::Semantics E>
 APInt IEEEFloat::convertIEEEFloatToAPInt() const {
   constexpr const fltSemantics &S = EnumToSemanticsCE(E);
-  assert(semantics == &S);
+  // The NaN encoding does not change the layout.
+  assert(&APFloatBase::getSemanticsWithNaNEncoding(
+             *semantics, NaNEncoding::QuietMSB) == &S);
   constexpr unsigned int trailing_significand_bits =
       S.precision - 1 + S.hasExplicitIntegerBit;
   constexpr int integer_bit_part = (S.precision - 1) / integerPartWidth;
@@ -4094,6 +4179,9 @@ void IEEEFloat::initFromAPInt(const fltSemantics *Sem, const APInt &api) {
          "semantics must have initFromAPInt defined");
   FloatRepr R(*this);
   Sem->initFromAPInt(R, api);
+  // The NaN encoding does not change the layout, so the conversion of the IEEE
+  // semantics initializes the value.
+  semantics = Sem;
 }
 
 /// Make this number the largest magnitude normal number in the given
@@ -4530,8 +4618,11 @@ bool IEEEFloat::isSignaling() const {
     return false;
 
   // IEEE-754R 2008 6.2.1: A signaling NaN bit string should be encoded with the
-  // first bit of the trailing significand being 0.
-  return !APInt::tcExtractBit(significandParts(), semantics->precision - 2);
+  // first bit of the trailing significand being 0. Some semantics use the
+  // opposite meaning.
+  bool QuietBit =
+      APInt::tcExtractBit(significandParts(), semantics->precision - 2);
+  return semantics->nanQuietBit == NaNEncoding::QuietMSB ? !QuietBit : QuietBit;
 }
 
 /// IEEE-754R 2008 5.3.1: nextUp/nextDown.
@@ -4721,8 +4812,20 @@ void IEEEFloat::makeZero(bool Negative) {
 
 void IEEEFloat::makeQuiet() {
   assert(isNaN());
-  if (semantics->nonFiniteBehavior != fltNonfiniteBehavior::NanOnly)
-    APInt::tcSetBit(significandParts(), semantics->precision - 2);
+  if (semantics->nonFiniteBehavior == fltNonfiniteBehavior::NanOnly)
+    return;
+
+  unsigned QNaNBit = semantics->precision - 2;
+  if (semantics->nanQuietBit == NaNEncoding::QuietMSB) {
+    APInt::tcSetBit(significandParts(), QNaNBit);
+    return;
+  }
+
+  // Clearing the bit leaves an infinity if there is no other payload bit, so
+  // use the default quiet NaN instead.
+  APInt::tcClearBit(significandParts(), QNaNBit);
+  if (APInt::tcIsZero(significandParts(), partCount()))
+    makeNaN(false, sign);
 }
 
 int ilogb(const IEEEFloat &Arg) {
@@ -6040,6 +6143,13 @@ FPClassTest APFloat::classify() const {
     return isNegative() ? fcNegInf : fcPosInf;
   assert(isNaN() && "Other class of FP constant");
   return isSignaling() ? fcSNan : fcQNan;
+}
+
+APFloat APFloat::withNaNEncoding(NaNEncoding Enc) const {
+  const fltSemantics &Sem = getSemanticsWithNaNEncoding(getSemantics(), Enc);
+  if (&Sem == &getSemantics())
+    return *this;
+  return APFloat(Sem, bitcastToAPInt());
 }
 
 bool APFloat::getExactInverse(APFloat *Inv) const {

@@ -264,7 +264,14 @@ public:
     // Unlike IEEE-754 types, there are no infinity values, and NaN is
     // represented with the exponent and mantissa bits set to all 1s.
     S_Float8E5M3FNU,
-    S_MaxSemantics = S_Float8E5M3FNU,
+    // Variants of the IEEE formats above where a set most significant bit of
+    // the trailing significand marks a signaling NaN, as on legacy MIPS.
+    S_IEEEhalfSignalingMSB,
+    S_BFloatSignalingMSB,
+    S_IEEEsingleSignalingMSB,
+    S_IEEEdoubleSignalingMSB,
+    S_IEEEquadSignalingMSB,
+    S_MaxSemantics = S_IEEEquadSignalingMSB,
   };
 
   LLVM_ABI static const llvm::fltSemantics &EnumToSemantics(Semantics S);
@@ -292,6 +299,11 @@ private:
   LLVM_ABI static const fltSemantics semFloat6E3M2FN;
   LLVM_ABI static const fltSemantics semFloat6E2M3FN;
   LLVM_ABI static const fltSemantics semFloat4E2M1FN;
+  LLVM_ABI static const fltSemantics semIEEEhalfSignalingMSB;
+  LLVM_ABI static const fltSemantics semBFloatSignalingMSB;
+  LLVM_ABI static const fltSemantics semIEEEsingleSignalingMSB;
+  LLVM_ABI static const fltSemantics semIEEEdoubleSignalingMSB;
+  LLVM_ABI static const fltSemantics semIEEEquadSignalingMSB;
   LLVM_ABI static const fltSemantics semBogus;
 
   friend class detail::IEEEFloat;
@@ -344,6 +356,29 @@ public:
   static constexpr const fltSemantics &Float4E2M1FN() {
     return semFloat4E2M1FN;
   }
+  static constexpr const fltSemantics &IEEEhalfSignalingMSB() {
+    return semIEEEhalfSignalingMSB;
+  }
+  static constexpr const fltSemantics &BFloatSignalingMSB() {
+    return semBFloatSignalingMSB;
+  }
+  static constexpr const fltSemantics &IEEEsingleSignalingMSB() {
+    return semIEEEsingleSignalingMSB;
+  }
+  static constexpr const fltSemantics &IEEEdoubleSignalingMSB() {
+    return semIEEEdoubleSignalingMSB;
+  }
+  static constexpr const fltSemantics &IEEEquadSignalingMSB() {
+    return semIEEEquadSignalingMSB;
+  }
+
+  /// Returns the variant of \p Sem whose NaNs use \p Enc. Semantics without
+  /// an IEEE quiet bit are returned unchanged.
+  LLVM_ABI static const fltSemantics &
+  getSemanticsWithNaNEncoding(const fltSemantics &Sem, NaNEncoding Enc);
+
+  /// Returns how NaNs of \p Sem mark quiet NaNs.
+  LLVM_ABI static NaNEncoding getNaNEncoding(const fltSemantics &Sem);
 
   /// A Pseudo fltsemantic used to construct APFloats that cannot conflict with
   /// anything real.
@@ -1100,6 +1135,10 @@ struct fltSemantics {
   /* Encode the value of the given FloatRepr as a sizeInBits wide bit pattern
      as it would appear in memory. */
   APInt (*bitcastToAPInt)(FloatRepr) = nullptr;
+
+  /* How the most significant bit of the trailing significand marks a quiet
+     NaN, for formats with IEEE NaNs. */
+  NaNEncoding nanQuietBit = NaNEncoding::QuietMSB;
 };
 
 // This is a interface class that is currently forwarding functionalities from
@@ -1455,6 +1494,10 @@ public:
     Result.getIEEE().makeQuiet();
     return Result;
   }
+
+  /// Returns the value with the same bits, interpreted with NaNs that use
+  /// \p Enc.
+  [[nodiscard]] LLVM_ABI APFloat withNaNEncoding(NaNEncoding Enc) const;
 
   LLVM_ABI opStatus convert(const fltSemantics &ToSemantics, roundingMode RM,
                             bool *losesInfo);
