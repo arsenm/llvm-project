@@ -3547,7 +3547,9 @@ static Constant *evaluateCompare(const APFloat &Op1, const APFloat &Op2,
     if (Op1.isNaN() || Op2.isNaN())
       St = APFloat::opInvalidOp;
   } else {
-    if (Op1.isSignaling() || Op2.isSignaling())
+    NaNEncoding Enc = Call->getDataLayout().getNaNEncoding();
+    if (Op1.withNaNEncoding(Enc).isSignaling() ||
+        Op2.withNaNEncoding(Enc).isSignaling())
       St = APFloat::opInvalidOp;
   }
   bool Result = FCmpInst::compare(Op1, Op2, Cond);
@@ -3679,6 +3681,7 @@ static Constant *ConstantFoldCRC32(Type *Ty, const APInt *CrcArg,
 
 static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
                                             ArrayRef<Constant *> Operands,
+                                            const DataLayout &DL,
                                             const CallBase *Call = nullptr,
                                             const Function *CtxF = nullptr) {
   assert(Operands.size() == 2 && "Wrong number of operands.");
@@ -3925,16 +3928,7 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
       case Intrinsic::is_fpclass: {
         FPClassTest Mask = static_cast<FPClassTest>(Op2C->getZExtValue());
         bool Result =
-          ((Mask & fcSNan) && Op1V.isNaN() && Op1V.isSignaling()) ||
-          ((Mask & fcQNan) && Op1V.isNaN() && !Op1V.isSignaling()) ||
-          ((Mask & fcNegInf) && Op1V.isNegInfinity()) ||
-          ((Mask & fcNegNormal) && Op1V.isNormal() && Op1V.isNegative()) ||
-          ((Mask & fcNegSubnormal) && Op1V.isDenormal() && Op1V.isNegative()) ||
-          ((Mask & fcNegZero) && Op1V.isZero() && Op1V.isNegative()) ||
-          ((Mask & fcPosZero) && Op1V.isZero() && !Op1V.isNegative()) ||
-          ((Mask & fcPosSubnormal) && Op1V.isDenormal() && !Op1V.isNegative()) ||
-          ((Mask & fcPosNormal) && Op1V.isNormal() && !Op1V.isNegative()) ||
-          ((Mask & fcPosInf) && Op1V.isPosInfinity());
+            Mask & Op1V.withNaNEncoding(DL.getNaNEncoding()).classify();
         return ConstantInt::get(Ty, Result);
       }
       case Intrinsic::powi: {
@@ -4545,6 +4539,7 @@ static Constant *ConstantFoldScalarCall4(StringRef Name,
 static Constant *ConstantFoldScalarCall(StringRef Name,
                                         Intrinsic::ID IntrinsicID, Type *Ty,
                                         ArrayRef<Constant *> Operands,
+                                        const DataLayout &DL,
                                         const TargetLibraryInfo *TLI = nullptr,
                                         const CallBase *Call = nullptr,
                                         const Function *CtxF = nullptr) {
@@ -4562,7 +4557,8 @@ static Constant *ConstantFoldScalarCall(StringRef Name,
             ConstantFoldLibCall2(Name, Ty, Operands, TLI)) {
       return FoldedLibCall;
     }
-    return ConstantFoldIntrinsicCall2(IntrinsicID, Ty, Operands, Call, CtxF);
+    return ConstantFoldIntrinsicCall2(IntrinsicID, Ty, Operands, DL, Call,
+                                      CtxF);
   }
 
   if (Operands.size() == 3)
@@ -4813,8 +4809,8 @@ static Constant *ConstantFoldFixedVectorCall(
     }
 
     // Use the regular scalar folding to simplify this column.
-    Constant *Folded =
-        ConstantFoldScalarCall(Name, IntrinsicID, Ty, Lane, TLI, Call, CtxF);
+    Constant *Folded = ConstantFoldScalarCall(Name, IntrinsicID, Ty, Lane, DL,
+                                              TLI, Call, CtxF);
     if (!Folded)
       return nullptr;
     Result[I] = Folded;
@@ -4889,7 +4885,7 @@ static Constant *ConstantFoldScalableVectorCall(
     SplatOps.push_back(Splat);
   }
   Constant *Folded = ConstantFoldScalarCall(
-      Name, IntrinsicID, SVTy->getElementType(), SplatOps, TLI, Call);
+      Name, IntrinsicID, SVTy->getElementType(), SplatOps, DL, TLI, Call);
   if (!Folded)
     return nullptr;
   return ConstantVector::getSplat(SVTy->getElementCount(), Folded);
@@ -4953,10 +4949,10 @@ ConstantFoldStructCall(StringRef Name, Intrinsic::ID IntrinsicID,
 
     auto ConstantFoldScalarSincosCall =
         [&](Constant *Op) -> std::pair<Constant *, Constant *> {
-      Constant *SinResult =
-          ConstantFoldScalarCall(Name, Intrinsic::sin, TyScalar, Op, TLI, Call);
-      Constant *CosResult =
-          ConstantFoldScalarCall(Name, Intrinsic::cos, TyScalar, Op, TLI, Call);
+      Constant *SinResult = ConstantFoldScalarCall(Name, Intrinsic::sin,
+                                                   TyScalar, Op, DL, TLI, Call);
+      Constant *CosResult = ConstantFoldScalarCall(Name, Intrinsic::cos,
+                                                   TyScalar, Op, DL, TLI, Call);
       return std::make_pair(SinResult, CosResult);
     };
 
@@ -5024,7 +5020,8 @@ ConstantFoldStructCall(StringRef Name, Intrinsic::ID IntrinsicID,
   default:
     // TODO: Constant folding of vector intrinsics that fall through here does
     // not work (e.g. overflow intrinsics)
-    return ConstantFoldScalarCall(Name, IntrinsicID, StTy, Operands, TLI, Call);
+    return ConstantFoldScalarCall(Name, IntrinsicID, StTy, Operands, DL, TLI,
+                                  Call);
   }
 
   return nullptr;
@@ -5068,7 +5065,7 @@ Constant *llvm::ConstantFoldIntrinsic(Intrinsic::ID ID,
   if (auto *FVTy = dyn_cast<FixedVectorType>(Ty))
     return ConstantFoldFixedVectorCall("", ID, FVTy, Ops, DL, /*TLI=*/nullptr,
                                        /*Call=*/nullptr, CtxF);
-  return ConstantFoldScalarCall("", ID, Ty, Ops, /*TLI=*/nullptr,
+  return ConstantFoldScalarCall("", ID, Ty, Ops, DL, /*TLI=*/nullptr,
                                 /*Call=*/nullptr, CtxF);
 }
 
@@ -5112,7 +5109,8 @@ Constant *llvm::ConstantFoldCall(const CallBase *Call, Function *F,
   // TODO: If this is a library function, we already discovered that above,
   //       so we should pass the LibFunc, not the name (and it might be better
   //       still to separate intrinsic handling from libcalls).
-  return ConstantFoldScalarCall(Name, IID, Ty, Operands, TLI, Call);
+  return ConstantFoldScalarCall(Name, IID, Ty, Operands, F->getDataLayout(),
+                                TLI, Call);
 }
 
 bool llvm::isMathLibCallNoop(const CallBase *Call,
