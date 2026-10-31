@@ -1213,8 +1213,10 @@ ConstantFP *ConstantFP::getZero(Type *Ty, bool Negative) {
 }
 
 // ConstantFP accessors.
-ConstantFP* ConstantFP::get(LLVMContext &Context, const APFloat& V) {
+ConstantFP *ConstantFP::get(LLVMContext &Context, const APFloat &InV) {
   LLVMContextImpl* pImpl = Context.pImpl;
+  // Types do not have a NaN encoding, so keep only the bits of the value.
+  APFloat V = InV.withNaNEncoding(NaNEncoding::QuietMSB);
 
   std::unique_ptr<ConstantFP> &Slot = pImpl->FPConstants[V];
 
@@ -1228,7 +1230,9 @@ ConstantFP* ConstantFP::get(LLVMContext &Context, const APFloat& V) {
 
 // Get a ConstantFP vector with each lane set to the same APFloat.
 ConstantFP *ConstantFP::get(LLVMContext &Context, ElementCount EC,
-                            const APFloat &V) {
+                            const APFloat &InV) {
+  // Types do not have a NaN encoding, so keep only the bits of the value.
+  APFloat V = InV.withNaNEncoding(NaNEncoding::QuietMSB);
   // Get an existing value or the insertion position.
   std::unique_ptr<ConstantFP> &Slot =
       Context.pImpl->FPSplatConstants[std::make_pair(EC, V)];

@@ -113,7 +113,9 @@ bool Type::isScalableTargetExtTy() const {
 }
 
 Type *Type::getFloatingPointTy(LLVMContext &C, const fltSemantics &S) {
-  switch (llvm::APFloat::SemanticsToEnum(S)) {
+  // Types do not have a NaN encoding.
+  switch (llvm::APFloat::SemanticsToEnum(
+      APFloat::getSemanticsWithNaNEncoding(S, NaNEncoding::QuietMSB))) {
   case llvm::APFloat::S_IEEEhalf:
     return llvm::Type::getHalfTy(C);
   case llvm::APFloat::S_BFloat:

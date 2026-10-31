@@ -1004,6 +1004,26 @@ TEST(ConstantsTest, ToConstantFPRangeScalar) {
             ConstantFPRange::getFull(Sem));
 }
 
+TEST(ConstantsTest, NaNEncodingValue) {
+  LLVMContext Context;
+  Type *FloatTy = Type::getFloatTy(Context);
+
+  // A value with another NaN encoding is stored with the same bits.
+  APFloat Legacy(APFloat::IEEEsingleSignalingMSB(), APInt(32, 0x7FC00000));
+  ConstantFP *C = ConstantFP::get(Context, Legacy);
+  EXPECT_EQ(FloatTy, C->getType());
+  EXPECT_EQ(&APFloat::IEEEsingle(), &C->getValueAPF().getSemantics());
+  EXPECT_EQ(0x7FC00000u, C->getValueAPF().bitcastToAPInt().getZExtValue());
+  EXPECT_EQ(C, ConstantFP::get(FloatTy, Legacy));
+  EXPECT_EQ(C, ConstantFP::get(Context,
+                               Legacy.withNaNEncoding(NaNEncoding::QuietMSB)));
+
+  auto *VecTy = FixedVectorType::get(FloatTy, 2);
+  Constant *Splat = ConstantFP::get(VecTy, Legacy);
+  EXPECT_EQ(VecTy, Splat->getType());
+  EXPECT_EQ(C, Splat->getSplatValue());
+}
+
 TEST(ConstantsTest, ToConstantFPRangeVector) {
   LLVMContext Context;
   Type *FloatTy = Type::getFloatTy(Context);
