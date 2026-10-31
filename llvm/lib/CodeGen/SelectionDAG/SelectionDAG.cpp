@@ -7963,7 +7963,9 @@ SDValue SelectionDAG::FoldConstantArithmetic(unsigned Opcode, const SDLoc &DL,
 
     // Constant fold unary operations with a floating point constant operand.
     if (auto *C = dyn_cast<ConstantFPSDNode>(N1)) {
-      APFloat V = C->getValueAPF(); // make copy
+      // Fold with the datalayout's NaN encoding.
+      NaNEncoding Enc = getDataLayout().getNaNEncoding();
+      APFloat V = C->getValueAPF().withNaNEncoding(Enc);
       DenormalMode DenormMode = getDenormalMode(N1.getValueType());
       switch (Opcode) {
       case ISD::FNEG:
@@ -7994,8 +7996,9 @@ SDValue SelectionDAG::FoldConstantArithmetic(unsigned Opcode, const SDLoc &DL,
         bool ignored;
         // This can return overflow, underflow, or inexact; we don't care.
         // FIXME need to be more flexible about rounding mode.
-        (void)V.convert(VT.getFltSemantics(), APFloat::rmNearestTiesToEven,
-                        &ignored);
+        (void)V.convert(
+            APFloat::getSemanticsWithNaNEncoding(VT.getFltSemantics(), Enc),
+            APFloat::rmNearestTiesToEven, &ignored);
         return getConstantFP(V, DL, VT);
       }
       case ISD::FP_TO_SINT:
@@ -8161,9 +8164,10 @@ SDValue SelectionDAG::FoldConstantArithmetic(unsigned Opcode, const SDLoc &DL,
     ConstantFPSDNode *C3 = dyn_cast<ConstantFPSDNode>(Ops[2]);
     if (C1 && C2 && C3) {
       DenormalMode DM = getDenormalMode(VT);
-      APFloat V1 = C1->getValueAPF();
-      const APFloat &V2 = C2->getValueAPF();
-      const APFloat &V3 = C3->getValueAPF();
+      NaNEncoding Enc = getDataLayout().getNaNEncoding();
+      APFloat V1 = C1->getValueAPF().withNaNEncoding(Enc);
+      APFloat V2 = C2->getValueAPF().withNaNEncoding(Enc);
+      APFloat V3 = C3->getValueAPF().withNaNEncoding(Enc);
       if (Opcode == ISD::FMAD || Opcode == ISD::FMULADD) {
         if (auto Product = tryFoldFP(FPOp::Mul, {V1, V2}, DM))
           return getConstFP(tryFoldFP(FPOp::Add, {Product->Value, V3}, DM), DL,
@@ -8520,9 +8524,11 @@ SDValue SelectionDAG::foldConstantFPMath(unsigned Opcode, const SDLoc &DL,
   SDValue N2 = Ops[1];
   ConstantFPSDNode *N1CFP = isConstOrConstSplatFP(N1, /*AllowUndefs*/ false);
   ConstantFPSDNode *N2CFP = isConstOrConstSplatFP(N2, /*AllowUndefs*/ false);
+  // Fold with the datalayout's NaN encoding.
+  NaNEncoding Enc = getDataLayout().getNaNEncoding();
   if (N1CFP && N2CFP) {
-    APFloat C1 = N1CFP->getValueAPF();
-    const APFloat &C2 = N2CFP->getValueAPF();
+    APFloat C1 = N1CFP->getValueAPF().withNaNEncoding(Enc);
+    APFloat C2 = N2CFP->getValueAPF().withNaNEncoding(Enc);
     DenormalMode DM = getDenormalMode(VT);
     switch (Opcode) {
     case ISD::FADD:
@@ -8554,12 +8560,13 @@ SDValue SelectionDAG::foldConstantFPMath(unsigned Opcode, const SDLoc &DL,
     }
   }
   if (N1CFP && Opcode == ISD::FP_ROUND) {
-    APFloat C1 = N1CFP->getValueAPF();    // make copy
+    APFloat C1 = N1CFP->getValueAPF().withNaNEncoding(Enc);
     bool Unused;
     // This can return overflow, underflow, or inexact; we don't care.
     // FIXME need to be more flexible about rounding mode.
-    (void)C1.convert(VT.getFltSemantics(), APFloat::rmNearestTiesToEven,
-                     &Unused);
+    (void)C1.convert(
+        APFloat::getSemanticsWithNaNEncoding(VT.getFltSemantics(), Enc),
+        APFloat::rmNearestTiesToEven, &Unused);
     return getConstantFP(C1, DL, VT);
   }
 
@@ -8580,7 +8587,10 @@ SDValue SelectionDAG::foldConstantFPMath(unsigned Opcode, const SDLoc &DL,
     if (N1.isUndef() && N2.isUndef())
       return getUNDEF(VT);
     if (N1.isUndef() || N2.isUndef())
-      return getConstantFP(APFloat::getNaN(VT.getFltSemantics()), DL, VT);
+      return getConstantFP(
+          APFloat::getQNaN(
+              APFloat::getSemanticsWithNaNEncoding(VT.getFltSemantics(), Enc)),
+          DL, VT);
   }
   return SDValue();
 }

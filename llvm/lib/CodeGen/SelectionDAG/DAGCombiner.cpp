@@ -2215,7 +2215,9 @@ SDValue DAGCombiner::visitFCANONICALIZE(SDNode *N) {
 
   // Canonicalize undef to quiet NaN.
   if (Operand.isUndef()) {
-    APFloat CanonicalQNaN = APFloat::getQNaN(VT.getFltSemantics());
+    APFloat CanonicalQNaN =
+        APFloat::getQNaN(APFloat::getSemanticsWithNaNEncoding(
+            VT.getFltSemantics(), DAG.getDataLayout().getNaNEncoding()));
     return DAG.getConstantFP(CanonicalQNaN, dl, VT);
   }
   return SDValue();
@@ -21454,7 +21456,8 @@ SDValue DAGCombiner::visitFMinMax(SDNode *N) {
     return DAG.getNode(N->getOpcode(), SDLoc(N), VT, N1, N0);
 
   if (const ConstantFPSDNode *N1CFP = isConstOrConstSplatFP(N1)) {
-    const APFloat &AF = N1CFP->getValueAPF();
+    APFloat AF = N1CFP->getValueAPF().withNaNEncoding(
+        DAG.getDataLayout().getNaNEncoding());
 
     // minnum(X, qnan) -> X
     // maxnum(X, qnan) -> X
@@ -21470,6 +21473,7 @@ SDValue DAGCombiner::visitFMinMax(SDNode *N) {
           return DAG.getConstantFP(AF.makeQuiet(), SDLoc(N), VT);
         return N->getOperand(1);
       }
+
       return N->getOperand(0);
     }
 
