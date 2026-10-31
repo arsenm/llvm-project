@@ -2410,15 +2410,19 @@ bool llvm::canConstantFoldCallTo(const CallBase *Call, const Function *F,
 
 namespace {
 
-Constant *GetConstantFoldFPValue(double V, Type *Ty) {
-  if (Ty->isHalfTy() || Ty->isFloatTy() || Ty->isBFloatTy()) {
+/// Returns the host result \p V as a constant of \p Ty. A NaN result is quiet
+/// in the IEEE 754-2008 encoding of the host, so convert it to \p Enc.
+Constant *GetConstantFoldFPValue(double V, Type *Ty,
+                                 NaNEncoding Enc = NaNEncoding::QuietMSB) {
+  if (Ty->isHalfTy() || Ty->isFloatTy() || Ty->isBFloatTy() ||
+      Ty->isDoubleTy()) {
     APFloat APF(V);
     bool unused;
-    APF.convert(Ty->getFltSemantics(), APFloat::rmNearestTiesToEven, &unused);
+    APF.convert(
+        APFloat::getSemanticsWithNaNEncoding(Ty->getFltSemantics(), Enc),
+        APFloat::rmNearestTiesToEven, &unused);
     return ConstantFP::get(Ty->getContext(), APF);
   }
-  if (Ty->isDoubleTy())
-    return ConstantFP::get(Ty->getContext(), APFloat(V));
   llvm_unreachable("Can only constant fold half/float/double/bfloat");
 }
 
@@ -2493,7 +2497,8 @@ Constant *ConstantFoldFP128(float128 (*NativeFP)(float128), const APFloat &V,
 #endif
 
 Constant *ConstantFoldBinaryFP(double (*NativeFP)(double, double),
-                               const APFloat &V, const APFloat &W, Type *Ty) {
+                               const APFloat &V, const APFloat &W, Type *Ty,
+                               NaNEncoding Enc = NaNEncoding::QuietMSB) {
   llvm_fenv_clearexcept();
   double Result = NativeFP(V.convertToDouble(), W.convertToDouble());
   if (llvm_fenv_testexcept()) {
@@ -2501,7 +2506,7 @@ Constant *ConstantFoldBinaryFP(double (*NativeFP)(double, double),
     return nullptr;
   }
 
-  return GetConstantFoldFPValue(Result, Ty);
+  return GetConstantFoldFPValue(Result, Ty, Enc);
 }
 
 Constant *constantFoldVectorReduce(Intrinsic::ID IID, Constant *Op) {
@@ -2773,10 +2778,12 @@ static Constant *constantFoldCanonicalize(const Type *Ty, const APFloat &Src,
 static Constant *ConstantFoldScalarCall1(StringRef Name,
                                          Intrinsic::ID IntrinsicID, Type *Ty,
                                          ArrayRef<Constant *> Operands,
+                                         const DataLayout &DL,
                                          const TargetLibraryInfo *TLI = nullptr,
                                          const CallBase *Call = nullptr,
                                          const Function *CtxF = nullptr) {
   assert(Operands.size() == 1 && "Wrong number of operands.");
+  NaNEncoding Enc = DL.getNaNEncoding();
 
   if (IntrinsicID == Intrinsic::is_constant) {
     // We know we have a "Constant" argument. But we want to only
@@ -2821,7 +2828,7 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
   }
 
   if (auto *Op = dyn_cast<ConstantFP>(Operands[0])) {
-    APFloat U = Op->getValueAPF();
+    APFloat U = Op->getValueAPF().withNaNEncoding(Enc);
 
     // fpext is exact in every rounding mode, so the only exception it can
     // raise is invalid for a signaling NaN input. Handle it before the type
@@ -3069,7 +3076,7 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
     /// the host native double versions.  Float versions are not called
     /// directly but for all these it is true (float)(f((double)arg)) ==
     /// f(arg).  Long double not supported yet.
-    const APFloat &APF = Op->getValueAPF();
+    APFloat APF = Op->getValueAPF().withNaNEncoding(Enc);
 
     switch (IntrinsicID) {
       default: break;
@@ -3077,7 +3084,7 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
         if (U.isZero())
           return ConstantFP::getInfinity(Ty, true);
         if (U.isNegative())
-          return ConstantFP::getNaN(Ty);
+          return ConstantFP::getQuietNaN(Ty, Enc);
         if (U.isOne())
           return ConstantFP::getZero(Ty);
         return ConstantFoldFP(log, APF, Ty);
@@ -3085,7 +3092,7 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
         if (U.isZero())
           return ConstantFP::getInfinity(Ty, true);
         if (U.isNegative())
-          return ConstantFP::getNaN(Ty);
+          return ConstantFP::getQuietNaN(Ty, Enc);
         if (U.isOne())
           return ConstantFP::getZero(Ty);
         // TODO: What about hosts that lack a C99 library?
@@ -3094,7 +3101,7 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
         if (U.isZero())
           return ConstantFP::getInfinity(Ty, true);
         if (U.isNegative())
-          return ConstantFP::getNaN(Ty);
+          return ConstantFP::getQuietNaN(Ty, Enc);
         if (U.isOne())
           return ConstantFP::getZero(Ty);
         // TODO: What about hosts that lack a C99 library?
@@ -3103,10 +3110,10 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
         return ConstantFoldFP(exp, APF, Ty);
       case Intrinsic::exp2:
         // Fold exp2(x) as pow(2, x), in case the host lacks a C99 library.
-        return ConstantFoldBinaryFP(pow, APFloat(2.0), APF, Ty);
+        return ConstantFoldBinaryFP(pow, APFloat(2.0), APF, Ty, Enc);
       case Intrinsic::exp10:
         // Fold exp10(x) as pow(10, x), in case the host lacks a C99 library.
-        return ConstantFoldBinaryFP(pow, APFloat(10.0), APF, Ty);
+        return ConstantFoldBinaryFP(pow, APFloat(10.0), APF, Ty, Enc);
       case Intrinsic::sin:
         return ConstantFoldFP(sin, APF, Ty);
       case Intrinsic::cos:
@@ -3299,7 +3306,7 @@ static Constant *ConstantFoldScalarCall1(StringRef Name,
     case LibFunc_exp2f_finite:
       if (TLI->has(Func))
         // Fold exp2(x) as pow(2, x), in case the host lacks a C99 library.
-        return ConstantFoldBinaryFP(pow, APFloat(2.0), APF, Ty);
+        return ConstantFoldBinaryFP(pow, APFloat(2.0), APF, Ty, Enc);
       break;
     case LibFunc_fabs:
     case LibFunc_fabsf:
@@ -3559,16 +3566,17 @@ static Constant *evaluateCompare(const APFloat &Op1, const APFloat &Op2,
 }
 
 static Constant *ConstantFoldNextToward(const APFloat &Op0, const APFloat &Op1,
-                                        const Type *RetTy) {
+                                        const Type *RetTy, NaNEncoding Enc) {
   assert(RetTy != nullptr);
   bool LosesInfo;
 
-  if (Op1.isSignaling())
+  if (Op1.withNaNEncoding(Enc).isSignaling())
     return nullptr;
   if (Op1.isNaN()) {
-    APFloat Ret(Op1);
-    Ret.convert(RetTy->getFltSemantics(), detail::rmNearestTiesToEven,
-                &LosesInfo);
+    APFloat Ret = Op1.withNaNEncoding(Enc);
+    Ret.convert(
+        APFloat::getSemanticsWithNaNEncoding(RetTy->getFltSemantics(), Enc),
+        detail::rmNearestTiesToEven, &LosesInfo);
     return ConstantFP::get(RetTy->getContext(), Ret);
   }
 
@@ -3590,7 +3598,7 @@ static Constant *ConstantFoldNextToward(const APFloat &Op0, const APFloat &Op1,
     return ConstantFP::get(RetTy->getContext(), Ret);
   }
 
-  APFloat Next(Op0);
+  APFloat Next = Op0.withNaNEncoding(Enc);
   Next.next(/*nextDown=*/Result == APFloat::cmpGreaterThan);
   if (Next.isZero() || Next.isDenormal() || Next.isSignaling())
     return nullptr;
@@ -3599,7 +3607,9 @@ static Constant *ConstantFoldNextToward(const APFloat &Op0, const APFloat &Op1,
 
 static Constant *ConstantFoldLibCall2(StringRef Name, Type *Ty,
                                       ArrayRef<Constant *> Operands,
+                                      const DataLayout &DL,
                                       const TargetLibraryInfo *TLI = nullptr) {
+  NaNEncoding Enc = DL.getNaNEncoding();
   if (!TLI)
     return nullptr;
 
@@ -3615,8 +3625,8 @@ static Constant *ConstantFoldLibCall2(StringRef Name, Type *Ty,
   if (!Op2)
     return nullptr;
 
-  const APFloat &Op1V = Op1->getValueAPF();
-  const APFloat &Op2V = Op2->getValueAPF();
+  APFloat Op1V = Op1->getValueAPF().withNaNEncoding(Enc);
+  APFloat Op2V = Op2->getValueAPF().withNaNEncoding(Enc);
 
   switch (Func) {
   default:
@@ -3626,21 +3636,21 @@ static Constant *ConstantFoldLibCall2(StringRef Name, Type *Ty,
   case LibFunc_pow_finite:
   case LibFunc_powf_finite:
     if (TLI->has(Func))
-      return ConstantFoldBinaryFP(pow, Op1V, Op2V, Ty);
+      return ConstantFoldBinaryFP(pow, Op1V, Op2V, Ty, Enc);
     break;
   case LibFunc_fmod:
   case LibFunc_fmodf:
     if (TLI->has(Func)) {
-      APFloat V = Op1->getValueAPF();
-      if (APFloat::opStatus::opOK == V.mod(Op2->getValueAPF()))
+      APFloat V = Op1V;
+      if (APFloat::opStatus::opOK == V.mod(Op2V))
         return ConstantFP::get(Ty, V);
     }
     break;
   case LibFunc_remainder:
   case LibFunc_remainderf:
     if (TLI->has(Func)) {
-      APFloat V = Op1->getValueAPF();
-      if (APFloat::opStatus::opOK == V.remainder(Op2->getValueAPF()))
+      APFloat V = Op1V;
+      if (APFloat::opStatus::opOK == V.remainder(Op2V))
         return ConstantFP::get(Ty, V);
     }
     break;
@@ -3654,14 +3664,14 @@ static Constant *ConstantFoldLibCall2(StringRef Name, Type *Ty,
   case LibFunc_atan2_finite:
   case LibFunc_atan2f_finite:
     if (TLI->has(Func))
-      return ConstantFoldBinaryFP(atan2, Op1V, Op2V, Ty);
+      return ConstantFoldBinaryFP(atan2, Op1V, Op2V, Ty, Enc);
     break;
   case LibFunc_nextafter:
   case LibFunc_nextafterf:
   case LibFunc_nexttoward:
   case LibFunc_nexttowardf:
     if (TLI->has(Func))
-      return ConstantFoldNextToward(Op1V, Op2V, Ty);
+      return ConstantFoldNextToward(Op1V, Op2V, Ty, Enc);
     break;
   }
 
@@ -3744,13 +3754,14 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
     }
   }
 
+  NaNEncoding Enc = DL.getNaNEncoding();
   if (const auto *Op1 = dyn_cast<ConstantFP>(Operands[0])) {
-    const APFloat &Op1V = Op1->getValueAPF();
+    APFloat Op1V = Op1->getValueAPF().withNaNEncoding(Enc);
 
     if (const auto *Op2 = dyn_cast<ConstantFP>(Operands[1])) {
       if (Op2->getType() != Op1->getType())
         return nullptr;
-      const APFloat &Op2V = Op2->getValueAPF();
+      APFloat Op2V = Op2->getValueAPF().withNaNEncoding(Enc);
 
       if (const auto *ConstrIntr =
               dyn_cast_if_present<ConstrainedFPIntrinsic>(Call)) {
@@ -3904,7 +3915,7 @@ static Constant *ConstantFoldIntrinsicCall2(Intrinsic::ID IntrinsicID, Type *Ty,
       default:
         break;
       case Intrinsic::pow:
-        return ConstantFoldBinaryFP(pow, Op1V, Op2V, Ty);
+        return ConstantFoldBinaryFP(pow, Op1V, Op2V, Ty, DL.getNaNEncoding());
       case Intrinsic::amdgcn_fmul_legacy:
         // The legacy behaviour is that multiplying +/- 0.0 by anything, even
         // NaN or infinity, gives +0.0.
@@ -4337,6 +4348,7 @@ static Constant *ConstantFoldAMDGCNPermIntrinsic(ArrayRef<Constant *> Operands,
 static Constant *ConstantFoldScalarCall3(StringRef Name,
                                          Intrinsic::ID IntrinsicID, Type *Ty,
                                          ArrayRef<Constant *> Operands,
+                                         const DataLayout &DL,
                                          const TargetLibraryInfo *TLI = nullptr,
                                          const CallBase *Call = nullptr,
                                          const Function *CtxF = nullptr) {
@@ -4345,9 +4357,10 @@ static Constant *ConstantFoldScalarCall3(StringRef Name,
   if (const auto *Op1 = dyn_cast<ConstantFP>(Operands[0])) {
     if (const auto *Op2 = dyn_cast<ConstantFP>(Operands[1])) {
       if (const auto *Op3 = dyn_cast<ConstantFP>(Operands[2])) {
-        const APFloat &C1 = Op1->getValueAPF();
-        const APFloat &C2 = Op2->getValueAPF();
-        const APFloat &C3 = Op3->getValueAPF();
+        NaNEncoding Enc = DL.getNaNEncoding();
+        APFloat C1 = Op1->getValueAPF().withNaNEncoding(Enc);
+        APFloat C2 = Op2->getValueAPF().withNaNEncoding(Enc);
+        APFloat C3 = Op3->getValueAPF().withNaNEncoding(Enc);
 
         if (const auto *ConstrIntr =
                 dyn_cast_or_null<ConstrainedFPIntrinsic>(Call)) {
@@ -4376,7 +4389,8 @@ static Constant *ConstantFoldScalarCall3(StringRef Name,
           if (C1.isZero() || C2.isZero()) {
             // It's tempting to just return C3 here, but that would give the
             // wrong result if C3 was -0.0.
-            return ConstantFP::get(Ty, APFloat(0.0f) + C3);
+            return ConstantFP::get(Ty,
+                                   APFloat::getZero(C3.getSemantics()) + C3);
           }
           APFloat V = C1;
           V.fusedMultiplyAdd(C2, C3, APFloat::rmNearestTiesToEven);
@@ -4549,12 +4563,12 @@ static Constant *ConstantFoldScalarCall(StringRef Name,
     return PoisonValue::get(Ty);
 
   if (Operands.size() == 1)
-    return ConstantFoldScalarCall1(Name, IntrinsicID, Ty, Operands, TLI, Call,
-                                   CtxF);
+    return ConstantFoldScalarCall1(Name, IntrinsicID, Ty, Operands, DL, TLI,
+                                   Call, CtxF);
 
   if (Operands.size() == 2) {
     if (Constant *FoldedLibCall =
-            ConstantFoldLibCall2(Name, Ty, Operands, TLI)) {
+            ConstantFoldLibCall2(Name, Ty, Operands, DL, TLI)) {
       return FoldedLibCall;
     }
     return ConstantFoldIntrinsicCall2(IntrinsicID, Ty, Operands, DL, Call,
@@ -4562,8 +4576,8 @@ static Constant *ConstantFoldScalarCall(StringRef Name,
   }
 
   if (Operands.size() == 3)
-    return ConstantFoldScalarCall3(Name, IntrinsicID, Ty, Operands, TLI, Call,
-                                   CtxF);
+    return ConstantFoldScalarCall3(Name, IntrinsicID, Ty, Operands, DL, TLI,
+                                   Call, CtxF);
 
   if (Operands.size() == 4)
     return ConstantFoldScalarCall4(Name, IntrinsicID, Ty, Operands, TLI, Call);
@@ -4892,12 +4906,12 @@ static Constant *ConstantFoldScalableVectorCall(
 }
 
 static std::pair<Constant *, Constant *>
-ConstantFoldScalarFrexpCall(Constant *Op, Type *IntTy) {
+ConstantFoldScalarFrexpCall(Constant *Op, Type *IntTy, NaNEncoding Enc) {
   auto *ConstFP = dyn_cast<ConstantFP>(Op);
   if (!ConstFP)
     return {};
 
-  const APFloat &U = ConstFP->getValueAPF();
+  APFloat U = ConstFP->getValueAPF().withNaNEncoding(Enc);
   int FrexpExp;
   APFloat FrexpMant = frexp(U, FrexpExp, APFloat::rmNearestTiesToEven);
   Constant *Result0 = ConstantFP::get(ConstFP->getType(), FrexpMant);
@@ -4929,7 +4943,7 @@ ConstantFoldStructCall(StringRef Name, Intrinsic::ID IntrinsicID,
       for (unsigned I = 0, E = FVTy0->getNumElements(); I != E; ++I) {
         Constant *Lane = Operands[0]->getAggregateElement(I);
         std::tie(Results0[I], Results1[I]) =
-            ConstantFoldScalarFrexpCall(Lane, Ty1);
+            ConstantFoldScalarFrexpCall(Lane, Ty1, DL.getNaNEncoding());
         if (!Results0[I])
           return nullptr;
       }
@@ -4938,7 +4952,8 @@ ConstantFoldStructCall(StringRef Name, Intrinsic::ID IntrinsicID,
                                  ConstantVector::get(Results1));
     }
 
-    auto [Result0, Result1] = ConstantFoldScalarFrexpCall(Operands[0], Ty1);
+    auto [Result0, Result1] =
+        ConstantFoldScalarFrexpCall(Operands[0], Ty1, DL.getNaNEncoding());
     if (!Result0)
       return nullptr;
     return ConstantStruct::get(StTy, Result0, Result1);
@@ -5044,7 +5059,8 @@ Constant *llvm::ConstantFoldFP(double (*NativeFP)(double), const APFloat &V,
     return nullptr;
   }
 
-  Constant *Output = GetConstantFoldFPValue(Result, Ty);
+  Constant *Output = GetConstantFoldFPValue(
+      Result, Ty, APFloat::getNaNEncoding(V.getSemantics()));
   if (DenormMode.Output == DenormalMode::DenormalModeKind::IEEE)
     return Output;
   auto *CFP = cast<ConstantFP>(Output);
@@ -5273,7 +5289,9 @@ bool llvm::isMathLibCallNoop(const CallBase *Call,
       case LibFunc_nexttoward:
       case LibFunc_nexttowardf:
       case LibFunc_nexttowardl: {
-        return ConstantFoldNextToward(Op0, Op1, F->getReturnType()) != nullptr;
+        return ConstantFoldNextToward(Op0, Op1, F->getReturnType(),
+                                      F->getDataLayout().getNaNEncoding()) !=
+               nullptr;
       }
       default:
         break;
