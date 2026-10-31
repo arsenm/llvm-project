@@ -1640,7 +1640,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     const Type *EltTy = Ty->getScalarType();
     KnownBits Bits = computeKnownBits(Src, DemandedElts, Q, Depth + 1);
 
-    Known = KnownFPClass::bitcast(EltTy->getFltSemantics(), Bits);
+    Known = KnownFPClass::bitcast(
+        APFloat::getSemanticsWithNaNEncoding(EltTy->getFltSemantics(),
+                                             Q.DL.getNaNEncoding()),
+        Bits);
     break;
   }
   default:

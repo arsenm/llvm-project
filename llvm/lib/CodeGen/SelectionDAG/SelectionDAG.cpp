@@ -6373,7 +6373,10 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
       break;
 
     KnownBits Bits = computeKnownBits(Op, DemandedElts, Depth + 1);
-    Known = KnownFPClass::bitcast(VT.getFltSemantics(), Bits);
+    Known = KnownFPClass::bitcast(
+        APFloat::getSemanticsWithNaNEncoding(VT.getFltSemantics(),
+                                             getDataLayout().getNaNEncoding()),
+        Bits);
     break;
   }
   case ISD::FABS: {

@@ -35,18 +35,49 @@ static void expectConstant(const char *SemanticsName, const char *ValueName,
 }
 
 TEST(KnownFPClassTest, BitcastExhaustiveIEEEHalf) {
-  const fltSemantics &Semantics = APFloat::IEEEhalf();
+  for (const fltSemantics *Semantics :
+       {&APFloat::IEEEhalf(), &APFloat::IEEEhalfSignalingMSB()}) {
+    for (uint64_t RawBits = 0; RawBits != (1u << 16); ++RawBits) {
+      APInt ValueBits(16, RawBits);
+      KnownFPClass Known =
+          KnownFPClass::bitcast(*Semantics, KnownBits::makeConstant(ValueBits));
+      KnownFPClass Expected(APFloat(*Semantics, ValueBits));
 
-  for (uint64_t RawBits = 0; RawBits != (1u << 16); ++RawBits) {
-    APInt ValueBits(16, RawBits);
-    KnownFPClass Known =
-        KnownFPClass::bitcast(Semantics, KnownBits::makeConstant(ValueBits));
-    KnownFPClass Expected(APFloat(Semantics, ValueBits));
-
-    ASSERT_EQ(Expected.getKnownFPClasses(), Known.getKnownFPClasses())
-        << RawBits;
-    ASSERT_EQ(Expected.getSignBit(), Known.getSignBit()) << RawBits;
+      ASSERT_EQ(Expected.getKnownFPClasses(), Known.getKnownFPClasses())
+          << RawBits;
+      ASSERT_EQ(Expected.getSignBit(), Known.getSignBit()) << RawBits;
+    }
   }
+}
+
+TEST(KnownFPClassTest, BitcastQuietBitNaNEncoding) {
+  const fltSemantics &QuietMSB = APFloat::IEEEsingle();
+  const fltSemantics &SignalingMSB = APFloat::IEEEsingleSignalingMSB();
+  KnownBits MSBSet(32), MSBClear(32);
+  MSBSet.One.setBit(22);
+  MSBClear.Zero.setBit(22);
+
+  // A known set mantissa bit also rules out zero and infinity.
+  const FPClassTest NotZeroOrInf = ~(fcZero | fcInf);
+  EXPECT_EQ(NotZeroOrInf & ~fcSNan,
+            KnownFPClass::bitcast(QuietMSB, MSBSet).getKnownFPClasses());
+  EXPECT_EQ(~fcQNan,
+            KnownFPClass::bitcast(QuietMSB, MSBClear).getKnownFPClasses());
+  EXPECT_EQ(NotZeroOrInf & ~fcQNan,
+            KnownFPClass::bitcast(SignalingMSB, MSBSet).getKnownFPClasses());
+  EXPECT_EQ(~fcSNan,
+            KnownFPClass::bitcast(SignalingMSB, MSBClear).getKnownFPClasses());
+}
+
+TEST(KnownFPClassTest, ToKnownBitsNaNEncoding) {
+  const fltSemantics &QuietMSB = APFloat::IEEEsingle();
+  const fltSemantics &SignalingMSB = APFloat::IEEEsingleSignalingMSB();
+  KnownFPClass QNaN(fcQNan, false), SNaN(fcSNan, false);
+
+  EXPECT_TRUE(QNaN.toKnownBits(QuietMSB).One[22]);
+  EXPECT_TRUE(SNaN.toKnownBits(QuietMSB).Zero[22]);
+  EXPECT_TRUE(QNaN.toKnownBits(SignalingMSB).Zero[22]);
+  EXPECT_TRUE(SNaN.toKnownBits(SignalingMSB).One[22]);
 }
 
 TEST(KnownFPClassTest, BitcastConflict) {
@@ -146,6 +177,11 @@ TEST(KnownFPClassTest, BitcastUnsupported) {
     case APFloatBase::S_IEEEdouble:
     case APFloatBase::S_IEEEquad:
     case APFloatBase::S_x87DoubleExtended:
+    case APFloatBase::S_IEEEhalfSignalingMSB:
+    case APFloatBase::S_BFloatSignalingMSB:
+    case APFloatBase::S_IEEEsingleSignalingMSB:
+    case APFloatBase::S_IEEEdoubleSignalingMSB:
+    case APFloatBase::S_IEEEquadSignalingMSB:
       return true;
     default:
       return false;
@@ -182,6 +218,11 @@ TEST(KnownFPClassTest, ToKnownBitsUnsupported) {
     case APFloatBase::S_IEEEdouble:
     case APFloatBase::S_IEEEquad:
     case APFloatBase::S_x87DoubleExtended:
+    case APFloatBase::S_IEEEhalfSignalingMSB:
+    case APFloatBase::S_BFloatSignalingMSB:
+    case APFloatBase::S_IEEEsingleSignalingMSB:
+    case APFloatBase::S_IEEEdoubleSignalingMSB:
+    case APFloatBase::S_IEEEquadSignalingMSB:
       return true;
     default:
       return false;

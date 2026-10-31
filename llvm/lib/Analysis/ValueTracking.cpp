@@ -1679,7 +1679,8 @@ static void computeKnownBitsFromOperator(const Operator *I,
       KnownFPClass Result =
           computeKnownFPClass(V, DemandedElts, fcAllFlags, Q, Depth + 1);
 
-      Known = Result.toKnownBits(FPType->getFltSemantics());
+      Known = Result.toKnownBits(APFloat::getSemanticsWithNaNEncoding(
+          FPType->getFltSemantics(), Q.DL.getNaNEncoding()));
 
       break;
     }

@@ -21,6 +21,12 @@ using namespace llvm;
 KnownFPClass::KnownFPClass(const APFloat &C)
     : KnownFPClass(C.classify(), C.isNegative()) {}
 
+/// Returns the format of \p Sem, which does not depend on its NaN encoding.
+static APFloatBase::Semantics getFormat(const fltSemantics &Sem) {
+  return APFloat::SemanticsToEnum(
+      APFloat::getSemanticsWithNaNEncoding(Sem, NaNEncoding::QuietMSB));
+}
+
 KnownFPClass KnownFPClass::applyInputDenormalMode(const KnownFPClass &KnownSrc,
                                                   DenormalMode Mode) {
   KnownFPClass Known = KnownSrc;
@@ -238,7 +244,7 @@ KnownFPClass KnownFPClass::bitcast(const fltSemantics &FltSemantics,
 
   // Return unknown for types we have not validated.
   auto IsSupported = [](const fltSemantics &Semantics) {
-    switch (APFloat::SemanticsToEnum(Semantics)) {
+    switch (getFormat(Semantics)) {
     case APFloatBase::S_IEEEhalf:
     case APFloatBase::S_BFloat:
     case APFloatBase::S_IEEEsingle:
@@ -259,7 +265,7 @@ KnownFPClass KnownFPClass::bitcast(const fltSemantics &FltSemantics,
   else if (Bits.isNegative())
     Known.signBitMustBeOne();
 
-  switch (APFloatBase::SemanticsToEnum(FltSemantics)) {
+  switch (getFormat(FltSemantics)) {
   case APFloatBase::S_IEEEhalf:
   case APFloatBase::S_BFloat:
   case APFloatBase::S_IEEEsingle:
@@ -301,8 +307,10 @@ KnownFPClass KnownFPClass::bitcast(const fltSemantics &FltSemantics,
     if (MantissaKnownAllZeros)
       Known.knownNot(fcSubnormal | fcNan);
 
-    const bool QuietBitKnownSet = Bits.One[MantissaBits - 1];
-    const bool QuietBitKnownClear = Bits.Zero[MantissaBits - 1];
+    bool QuietBitKnownSet = Bits.One[MantissaBits - 1];
+    bool QuietBitKnownClear = Bits.Zero[MantissaBits - 1];
+    if (APFloat::getNaNEncoding(FltSemantics) == NaNEncoding::SignalingMSB)
+      std::swap(QuietBitKnownSet, QuietBitKnownClear);
 
     if (QuietBitKnownSet)
       Known.knownNot(fcSNan);
@@ -405,7 +413,7 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
 
   // Return unknown for types we have not validated.
   auto IsSupported = [](const fltSemantics &Semantics) {
-    switch (APFloat::SemanticsToEnum(Semantics)) {
+    switch (getFormat(Semantics)) {
     case APFloatBase::S_IEEEhalf:
     case APFloatBase::S_BFloat:
     case APFloatBase::S_IEEEsingle:
@@ -420,7 +428,7 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
   if (!IsSupported(FltSemantics))
     return Known;
 
-  switch (APFloat::SemanticsToEnum(FltSemantics)) {
+  switch (getFormat(FltSemantics)) {
   case APFloatBase::S_IEEEhalf:
   case APFloatBase::S_BFloat:
   case APFloatBase::S_IEEEsingle:
@@ -451,10 +459,12 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
       Known.Zero &= ~PayloadMask;
       Known.One &= ~PayloadMask;
 
+      bool QuietMSB =
+          APFloat::getNaNEncoding(FltSemantics) == NaNEncoding::QuietMSB;
       if (FPClasses & fcQNan)
-        Known.Zero.clearBit(QuietBitIndex);
+        (QuietMSB ? Known.Zero : Known.One).clearBit(QuietBitIndex);
       if (FPClasses & fcSNan)
-        Known.One.clearBit(QuietBitIndex);
+        (QuietMSB ? Known.One : Known.Zero).clearBit(QuietBitIndex);
     }
     if (FPClasses & fcInf) {
       // Exponent bits cannot be zeros.
