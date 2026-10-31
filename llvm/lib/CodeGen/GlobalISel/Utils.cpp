@@ -761,8 +761,10 @@ llvm::ConstantFoldFPBinOp(unsigned Opcode, const Register Op1,
   if (!Op1Cst)
     return std::nullopt;
 
-  APFloat C1 = Op1Cst->getValueAPF();
-  const APFloat &C2 = Op2Cst->getValueAPF();
+  // Fold with the datalayout's NaN encoding.
+  NaNEncoding Enc = MRI.getMF().getDataLayout().getNaNEncoding();
+  APFloat C1 = Op1Cst->getValueAPF().withNaNEncoding(Enc);
+  APFloat C2 = Op2Cst->getValueAPF().withNaNEncoding(Enc);
   switch (Opcode) {
   case TargetOpcode::G_FADD:
     C1.add(C2, APFloat::rmNearestTiesToEven);
@@ -1031,7 +1033,9 @@ SmallVector<APFloat>
 llvm::ConstantFoldUnaryFPOp(unsigned Opcode, LLT DstTy, Register Src,
                             const MachineRegisterInfo &MRI) {
   LLT DstEltTy = DstTy.getScalarType();
-  auto Fold = [Opcode, DstEltTy,
+  // Fold with the datalayout's NaN encoding.
+  NaNEncoding Enc = MRI.getMF().getDataLayout().getNaNEncoding();
+  auto Fold = [Opcode, DstEltTy, Enc,
                &MRI](const APFloat &V) -> std::optional<APFloat> {
     APFloat Result(V);
     bool Unused;
@@ -1061,7 +1065,8 @@ llvm::ConstantFoldUnaryFPOp(unsigned Opcode, LLT DstTy, Register Src,
       return Result;
     case TargetOpcode::G_FPEXT:
     case TargetOpcode::G_FPTRUNC:
-      Result.convert(getFltSemanticForLLT(DstEltTy),
+      Result.convert(APFloat::getSemanticsWithNaNEncoding(
+                         getFltSemanticForLLT(DstEltTy), Enc),
                      APFloat::rmNearestTiesToEven, &Unused);
       return Result;
     case TargetOpcode::G_FSQRT:
@@ -1087,7 +1092,7 @@ llvm::ConstantFoldUnaryFPOp(unsigned Opcode, LLT DstTy, Register Src,
 
   auto tryFoldScalar = [&](Register R) -> std::optional<APFloat> {
     if (const ConstantFP *Cst = getConstantFPVRegVal(R, MRI))
-      return Fold(Cst->getValueAPF());
+      return Fold(Cst->getValueAPF().withNaNEncoding(Enc));
     return std::nullopt;
   };
   if (MRI.getType(Src).isVector()) {
