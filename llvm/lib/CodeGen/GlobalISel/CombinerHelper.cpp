@@ -5287,10 +5287,13 @@ bool CombinerHelper::matchConstantFoldFMA(MachineInstr &MI,
   auto [_, Op1, Op2, Op3] = MI.getFirst4Regs();
   LLT DstTy = MRI.getType(Dst);
 
-  auto FoldFMA = [](const APFloat &A, const APFloat &B,
-                    const APFloat &C) -> APFloat {
-    APFloat Res(A);
-    Res.fusedMultiplyAdd(B, C, APFloat::rmNearestTiesToEven);
+  // Fold with the datalayout's NaN encoding.
+  NaNEncoding Enc = MRI.getMF().getDataLayout().getNaNEncoding();
+  auto FoldFMA = [Enc](const APFloat &A, const APFloat &B,
+                       const APFloat &C) -> APFloat {
+    APFloat Res = A.withNaNEncoding(Enc);
+    Res.fusedMultiplyAdd(B.withNaNEncoding(Enc), C.withNaNEncoding(Enc),
+                         APFloat::rmNearestTiesToEven);
     return Res;
   };
 
