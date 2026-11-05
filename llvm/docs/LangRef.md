@@ -5283,9 +5283,8 @@ Floating-point constants support the following kinds of strings:
        required.
    * - `+qnan`,
        `-qnan`
-     - Positive or negative preferred quiet NaN, i.e.,
-       the quiet bit is set, and all other payload bits
-       are 0. The sign is required.
+     - Positive or negative preferred NaN (see
+       {ref}`floatnan`). The sign is required.
    * - `+nan(0x1)`
      - qNaN value with a particular payload, specified
        as hexadecimal (not including the quiet bit as
@@ -5294,6 +5293,8 @@ Floating-point constants support the following kinds of strings:
      - sNaN value with a particular payload, specified
        as hexadecimal (not including the quiet bit as
        part of the payload). The sign is required.
+       The quiet bit and payload of NaN literals follow the
+       NaN encoding of the {ref}`datalayout <langref_datalayout>`.
    * - `f0x3c00`
      - Value of the floating-point number if bitcast to
        an integer. The number must have exactly as many

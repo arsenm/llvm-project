@@ -11,29 +11,23 @@ define double @nan_empty() {
 ; QUIETMSB-NEXT:    ret double +qnan
 ;
 ; SIGNALINGMSB-LABEL: define double @nan_empty() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x4000000000000)
+; SIGNALINGMSB-NEXT:    ret double +nan(0x4000000000000)
 ;
   %res = call double @nan(ptr @empty)
   ret double %res
 }
 
 define double @nan_dec() {
-; QUIETMSB-LABEL: define double @nan_dec() {
-; QUIETMSB-NEXT:    ret double +nan(0x1)
-;
-; SIGNALINGMSB-LABEL: define double @nan_dec() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x1)
+; CHECK-LABEL: define double @nan_dec() {
+; CHECK-NEXT:    ret double +nan(0x1)
 ;
   %res = call double @nan(ptr @dec)
   ret double %res
 }
 
 define double @nan_hex() {
-; QUIETMSB-LABEL: define double @nan_hex() {
-; QUIETMSB-NEXT:    ret double +nan(0xF)
-;
-; SIGNALINGMSB-LABEL: define double @nan_hex() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0xF)
+; CHECK-LABEL: define double @nan_hex() {
+; CHECK-NEXT:    ret double +nan(0xF)
 ;
   %res = call double @nan(ptr @hex)
   ret double %res
@@ -44,7 +38,7 @@ define float @nanf_empty() {
 ; QUIETMSB-NEXT:    ret float +qnan
 ;
 ; SIGNALINGMSB-LABEL: define float @nanf_empty() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; SIGNALINGMSB-NEXT:    ret float +nan(0x200000)
 ;
   %res = call float @nanf(ptr @empty)
   ret float %res

@@ -4322,7 +4322,10 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
       return error(ID.Loc, "unexpected floating-point literal");
     if (!ExpectedTy->isFloatingPointTy())
       return error(ID.Loc, "floating-point constant invalid for type");
-    ID.APFloatVal = APFloat(ExpectedTy->getFltSemantics());
+    // NaNs are spelled in terms of the datalayout's NaN encoding.
+    ID.APFloatVal = APFloat(APFloat::getSemanticsWithNaNEncoding(
+        ExpectedTy->getFltSemantics(),
+        M ? M->getDataLayout().getNaNEncoding() : NaNEncoding::QuietMSB));
     APFloat::opStatus Except =
         cantFail(ID.APFloatVal.convertFromString(
                      Lex.getStrVal(), RoundingMode::NearestTiesToEven),

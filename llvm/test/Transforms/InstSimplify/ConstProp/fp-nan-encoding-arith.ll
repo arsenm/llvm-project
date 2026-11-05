@@ -9,77 +9,56 @@
 ; 0x7FF4000000000000 (float 0x7FA00000) has it clear.
 
 define float @fadd_nan_msb_set() {
-; QUIETMSB-LABEL: define float @fadd_nan_msb_set() {
-; QUIETMSB-NEXT:    ret float +qnan
-;
-; SIGNALINGMSB-LABEL: define float @fadd_nan_msb_set() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x3FFFFF)
+; CHECK-LABEL: define float @fadd_nan_msb_set() {
+; CHECK-NEXT:    ret float +qnan
 ;
   %r = fadd float 0x7FF8000000000000, 1.0
   ret float %r
 }
 
 define float @fadd_nan_msb_set_payload() {
-; QUIETMSB-LABEL: define float @fadd_nan_msb_set_payload() {
-; QUIETMSB-NEXT:    ret float +nan(0x200000)
-;
-; SIGNALINGMSB-LABEL: define float @fadd_nan_msb_set_payload() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; CHECK-LABEL: define float @fadd_nan_msb_set_payload() {
+; CHECK-NEXT:    ret float +nan(0x200000)
 ;
   %r = fadd float 0x7FFC000000000000, 1.0
   ret float %r
 }
 
 define float @fmul_nan_msb_clear() {
-; QUIETMSB-LABEL: define float @fmul_nan_msb_clear() {
-; QUIETMSB-NEXT:    ret float +nan(0x200000)
-;
-; SIGNALINGMSB-LABEL: define float @fmul_nan_msb_clear() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; CHECK-LABEL: define float @fmul_nan_msb_clear() {
+; CHECK-NEXT:    ret float +nan(0x200000)
 ;
   %r = fmul float 2.0, 0x7FF4000000000000
   ret float %r
 }
 
 define double @fsub_inf_inf() {
-; QUIETMSB-LABEL: define double @fsub_inf_inf() {
-; QUIETMSB-NEXT:    ret double +qnan
-;
-; SIGNALINGMSB-LABEL: define double @fsub_inf_inf() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x7FFFFFFFFFFFF)
+; CHECK-LABEL: define double @fsub_inf_inf() {
+; CHECK-NEXT:    ret double +qnan
 ;
   %r = fsub double 0x7FF0000000000000, 0x7FF0000000000000
   ret double %r
 }
 
 define double @fdiv_zero_zero() {
-; QUIETMSB-LABEL: define double @fdiv_zero_zero() {
-; QUIETMSB-NEXT:    ret double +qnan
-;
-; SIGNALINGMSB-LABEL: define double @fdiv_zero_zero() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x7FFFFFFFFFFFF)
+; CHECK-LABEL: define double @fdiv_zero_zero() {
+; CHECK-NEXT:    ret double +qnan
 ;
   %r = fdiv double 0.0, 0.0
   ret double %r
 }
 
 define float @frem_nan_msb_clear() {
-; QUIETMSB-LABEL: define float @frem_nan_msb_clear() {
-; QUIETMSB-NEXT:    ret float +nan(0x200000)
-;
-; SIGNALINGMSB-LABEL: define float @frem_nan_msb_clear() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; CHECK-LABEL: define float @frem_nan_msb_clear() {
+; CHECK-NEXT:    ret float +nan(0x200000)
 ;
   %r = frem float 0x7FF4000000000000, 3.0
   ret float %r
 }
 
 define <2 x float> @fadd_vec_nan() {
-; QUIETMSB-LABEL: define <2 x float> @fadd_vec_nan() {
-; QUIETMSB-NEXT:    ret <2 x float> <float +qnan, float +nan(0x200000)>
-;
-; SIGNALINGMSB-LABEL: define <2 x float> @fadd_vec_nan() {
-; SIGNALINGMSB-NEXT:    ret <2 x float> <float +snan(0x3FFFFF), float +snan(0x200000)>
+; CHECK-LABEL: define <2 x float> @fadd_vec_nan() {
+; CHECK-NEXT:    ret <2 x float> <float +qnan, float +nan(0x200000)>
 ;
   %r = fadd <2 x float> <float 0x7FF8000000000000, float 1.0>, <float 1.0, float 0x7FF4000000000000>
   ret <2 x float> %r
@@ -94,52 +73,43 @@ define float @fadd_finite() {
 }
 
 define float @fptrunc_nan_msb_clear() {
-; QUIETMSB-LABEL: define float @fptrunc_nan_msb_clear() {
-; QUIETMSB-NEXT:    ret float +nan(0x200000)
-;
-; SIGNALINGMSB-LABEL: define float @fptrunc_nan_msb_clear() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; CHECK-LABEL: define float @fptrunc_nan_msb_clear() {
+; CHECK-NEXT:    ret float +nan(0x200000)
 ;
   %r = fptrunc double 0x7FF4000000000000 to float
   ret float %r
 }
 
 define float @fptrunc_nan_msb_set() {
-; QUIETMSB-LABEL: define float @fptrunc_nan_msb_set() {
-; QUIETMSB-NEXT:    ret float +qnan
-;
-; SIGNALINGMSB-LABEL: define float @fptrunc_nan_msb_set() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x3FFFFF)
+; CHECK-LABEL: define float @fptrunc_nan_msb_set() {
+; CHECK-NEXT:    ret float +qnan
 ;
   %r = fptrunc double 0x7FF8000000000000 to float
   ret float %r
 }
 
 define double @fpext_nan_msb_clear() {
-; QUIETMSB-LABEL: define double @fpext_nan_msb_clear() {
-; QUIETMSB-NEXT:    ret double +nan(0x4000000000000)
-;
-; SIGNALINGMSB-LABEL: define double @fpext_nan_msb_clear() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x4000000000000)
+; CHECK-LABEL: define double @fpext_nan_msb_clear() {
+; CHECK-NEXT:    ret double +nan(0x4000000000000)
 ;
   %r = fpext float 0x7FF4000000000000 to double
   ret double %r
 }
 
 define double @fpext_nan_msb_set() {
-; QUIETMSB-LABEL: define double @fpext_nan_msb_set() {
-; QUIETMSB-NEXT:    ret double +qnan
-;
-; SIGNALINGMSB-LABEL: define double @fpext_nan_msb_set() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x7FFFFFFFFFFFF)
+; CHECK-LABEL: define double @fpext_nan_msb_set() {
+; CHECK-NEXT:    ret double +qnan
 ;
   %r = fpext float 0x7FF8000000000000 to double
   ret double %r
 }
 
 define float @fneg_nan_msb_set() {
-; CHECK-LABEL: define float @fneg_nan_msb_set() {
-; CHECK-NEXT:    ret float -qnan
+; QUIETMSB-LABEL: define float @fneg_nan_msb_set() {
+; QUIETMSB-NEXT:    ret float -qnan
+;
+; SIGNALINGMSB-LABEL: define float @fneg_nan_msb_set() {
+; SIGNALINGMSB-NEXT:    ret float -snan(0x0)
 ;
   %r = fneg float 0x7FF8000000000000
   ret float %r

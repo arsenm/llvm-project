@@ -107,7 +107,7 @@ define i1 @constrained_fcmp_msb_set() strictfp {
 ;
 ; SIGNALINGMSB-LABEL: define i1 @constrained_fcmp_msb_set(
 ; SIGNALINGMSB-SAME: ) #[[ATTR0:[0-9]+]] {
-; SIGNALINGMSB-NEXT:    [[R:%.*]] = call i1 @llvm.experimental.constrained.fcmp.f64(double +qnan, double 1.000000e+00, metadata !"oeq", metadata !"fpexcept.strict") #[[ATTR0]]
+; SIGNALINGMSB-NEXT:    [[R:%.*]] = call i1 @llvm.experimental.constrained.fcmp.f64(double +snan(0x0), double 1.000000e+00, metadata !"oeq", metadata !"fpexcept.strict") #[[ATTR0]]
 ; SIGNALINGMSB-NEXT:    ret i1 [[R]]
 ;
   %r = call i1 @llvm.experimental.constrained.fcmp.f64(double 0x7FF8000000000000, double 1.0, metadata !"oeq", metadata !"fpexcept.strict") strictfp
@@ -122,7 +122,7 @@ define i1 @constrained_fcmp_msb_clear() strictfp {
 ;
 ; SIGNALINGMSB-LABEL: define i1 @constrained_fcmp_msb_clear(
 ; SIGNALINGMSB-SAME: ) #[[ATTR0]] {
-; SIGNALINGMSB-NEXT:    [[R:%.*]] = call i1 @llvm.experimental.constrained.fcmp.f64(double +snan(0x4000000000000), double 1.000000e+00, metadata !"oeq", metadata !"fpexcept.strict") #[[ATTR0]]
+; SIGNALINGMSB-NEXT:    [[R:%.*]] = call i1 @llvm.experimental.constrained.fcmp.f64(double +nan(0x4000000000000), double 1.000000e+00, metadata !"oeq", metadata !"fpexcept.strict") #[[ATTR0]]
 ; SIGNALINGMSB-NEXT:    ret i1 false
 ;
   %r = call i1 @llvm.experimental.constrained.fcmp.f64(double 0x7FF4000000000000, double 1.0, metadata !"oeq", metadata !"fpexcept.strict") strictfp

@@ -12,7 +12,7 @@ define float @minnum_nan_msb_set() {
 ; QUIETMSB-NEXT:    ret float 1.000000e+00
 ;
 ; SIGNALINGMSB-LABEL: define float @minnum_nan_msb_set() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x3FFFFF)
+; SIGNALINGMSB-NEXT:    ret float +qnan
 ;
   %r = call float @llvm.minnum.f32(float 0x7FF8000000000000, float 1.0)
   ret float %r
@@ -34,78 +34,69 @@ define <2 x float> @maxnum_vec_nan() {
 ; QUIETMSB-NEXT:    ret <2 x float> <float 1.000000e+00, float +nan(0x200000)>
 ;
 ; SIGNALINGMSB-LABEL: define <2 x float> @maxnum_vec_nan() {
-; SIGNALINGMSB-NEXT:    ret <2 x float> <float +snan(0x3FFFFF), float 1.000000e+00>
+; SIGNALINGMSB-NEXT:    ret <2 x float> <float +qnan, float 1.000000e+00>
 ;
   %r = call <2 x float> @llvm.maxnum.v2f32(<2 x float> <float 0x7FF8000000000000, float 0x7FF4000000000000>, <2 x float> splat (float 1.0))
   ret <2 x float> %r
 }
 
 define float @maximum_nan_msb_clear() {
-; QUIETMSB-LABEL: define float @maximum_nan_msb_clear() {
-; QUIETMSB-NEXT:    ret float +nan(0x200000)
-;
-; SIGNALINGMSB-LABEL: define float @maximum_nan_msb_clear() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; CHECK-LABEL: define float @maximum_nan_msb_clear() {
+; CHECK-NEXT:    ret float +nan(0x200000)
 ;
   %r = call float @llvm.maximum.f32(float 1.0, float 0x7FF4000000000000)
   ret float %r
 }
 
 define double @fma_nan_msb_clear() {
-; QUIETMSB-LABEL: define double @fma_nan_msb_clear() {
-; QUIETMSB-NEXT:    ret double +nan(0x4000000000000)
-;
-; SIGNALINGMSB-LABEL: define double @fma_nan_msb_clear() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x4000000000000)
+; CHECK-LABEL: define double @fma_nan_msb_clear() {
+; CHECK-NEXT:    ret double +nan(0x4000000000000)
 ;
   %r = call double @llvm.fma.f64(double 0x7FF4000000000000, double 1.0, double 1.0)
   ret double %r
 }
 
 define double @fma_inf_zero() {
-; QUIETMSB-LABEL: define double @fma_inf_zero() {
-; QUIETMSB-NEXT:    ret double +qnan
-;
-; SIGNALINGMSB-LABEL: define double @fma_inf_zero() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x7FFFFFFFFFFFF)
+; CHECK-LABEL: define double @fma_inf_zero() {
+; CHECK-NEXT:    ret double +qnan
 ;
   %r = call double @llvm.fma.f64(double 0x7FF0000000000000, double 0.0, double 1.0)
   ret double %r
 }
 
 define float @floor_nan_msb_clear() {
-; QUIETMSB-LABEL: define float @floor_nan_msb_clear() {
-; QUIETMSB-NEXT:    ret float +nan(0x200000)
-;
-; SIGNALINGMSB-LABEL: define float @floor_nan_msb_clear() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; CHECK-LABEL: define float @floor_nan_msb_clear() {
+; CHECK-NEXT:    ret float +nan(0x200000)
 ;
   %r = call float @llvm.floor.f32(float 0x7FF4000000000000)
   ret float %r
 }
 
 define { float, i32 } @frexp_nan_msb_clear() {
-; QUIETMSB-LABEL: define { float, i32 } @frexp_nan_msb_clear() {
-; QUIETMSB-NEXT:    ret { float, i32 } { float +nan(0x200000), i32 0 }
-;
-; SIGNALINGMSB-LABEL: define { float, i32 } @frexp_nan_msb_clear() {
-; SIGNALINGMSB-NEXT:    ret { float, i32 } { float +snan(0x200000), i32 0 }
+; CHECK-LABEL: define { float, i32 } @frexp_nan_msb_clear() {
+; CHECK-NEXT:    ret { float, i32 } { float +nan(0x200000), i32 0 }
 ;
   %r = call { float, i32 } @llvm.frexp.f32.i32(float 0x7FF4000000000000)
   ret { float, i32 } %r
 }
 
 define float @fabs_nan_msb_set() {
-; CHECK-LABEL: define float @fabs_nan_msb_set() {
-; CHECK-NEXT:    ret float +qnan
+; QUIETMSB-LABEL: define float @fabs_nan_msb_set() {
+; QUIETMSB-NEXT:    ret float +qnan
+;
+; SIGNALINGMSB-LABEL: define float @fabs_nan_msb_set() {
+; SIGNALINGMSB-NEXT:    ret float +snan(0x0)
 ;
   %r = call float @llvm.fabs.f32(float 0xFFF8000000000000)
   ret float %r
 }
 
 define float @copysign_nan_msb_set() {
-; CHECK-LABEL: define float @copysign_nan_msb_set() {
-; CHECK-NEXT:    ret float -qnan
+; QUIETMSB-LABEL: define float @copysign_nan_msb_set() {
+; QUIETMSB-NEXT:    ret float -qnan
+;
+; SIGNALINGMSB-LABEL: define float @copysign_nan_msb_set() {
+; SIGNALINGMSB-NEXT:    ret float -snan(0x0)
 ;
   %r = call float @llvm.copysign.f32(float 0x7FF8000000000000, float -1.0)
   ret float %r
@@ -119,7 +110,7 @@ define float @constrained_fadd_nan_msb_set() strictfp {
 ;
 ; SIGNALINGMSB-LABEL: define float @constrained_fadd_nan_msb_set(
 ; SIGNALINGMSB-SAME: ) #[[ATTR0:[0-9]+]] {
-; SIGNALINGMSB-NEXT:    [[R:%.*]] = call float @llvm.experimental.constrained.fadd.f32(float +qnan, float 1.000000e+00, metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR0]]
+; SIGNALINGMSB-NEXT:    [[R:%.*]] = call float @llvm.experimental.constrained.fadd.f32(float +snan(0x0), float 1.000000e+00, metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR0]]
 ; SIGNALINGMSB-NEXT:    ret float [[R]]
 ;
   %r = call float @llvm.experimental.constrained.fadd.f32(float 0x7FF8000000000000, float 1.0, metadata !"round.tonearest", metadata !"fpexcept.strict") strictfp
@@ -134,8 +125,8 @@ define float @constrained_fadd_nan_msb_clear() strictfp {
 ;
 ; SIGNALINGMSB-LABEL: define float @constrained_fadd_nan_msb_clear(
 ; SIGNALINGMSB-SAME: ) #[[ATTR0]] {
-; SIGNALINGMSB-NEXT:    [[R:%.*]] = call float @llvm.experimental.constrained.fadd.f32(float +snan(0x200000), float 1.000000e+00, metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR0]]
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; SIGNALINGMSB-NEXT:    [[R:%.*]] = call float @llvm.experimental.constrained.fadd.f32(float +nan(0x200000), float 1.000000e+00, metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR0]]
+; SIGNALINGMSB-NEXT:    ret float +nan(0x200000)
 ;
   %r = call float @llvm.experimental.constrained.fadd.f32(float 0x7FF4000000000000, float 1.0, metadata !"round.tonearest", metadata !"fpexcept.strict") strictfp
   ret float %r
@@ -149,8 +140,8 @@ define double @constrained_fma_nan_msb_clear() strictfp {
 ;
 ; SIGNALINGMSB-LABEL: define double @constrained_fma_nan_msb_clear(
 ; SIGNALINGMSB-SAME: ) #[[ATTR0]] {
-; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @llvm.experimental.constrained.fma.f64(double +snan(0x4000000000000), double 1.000000e+00, double 1.000000e+00, metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR0]]
-; SIGNALINGMSB-NEXT:    ret double +snan(0x4000000000000)
+; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @llvm.experimental.constrained.fma.f64(double +nan(0x4000000000000), double 1.000000e+00, double 1.000000e+00, metadata !"round.tonearest", metadata !"fpexcept.strict") #[[ATTR0]]
+; SIGNALINGMSB-NEXT:    ret double +nan(0x4000000000000)
 ;
   %r = call double @llvm.experimental.constrained.fma.f64(double 0x7FF4000000000000, double 1.0, double 1.0, metadata !"round.tonearest", metadata !"fpexcept.strict") strictfp
   ret double %r

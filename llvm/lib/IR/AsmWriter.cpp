@@ -1635,16 +1635,15 @@ static void writeAPFloatInternal(raw_ostream &Out, const APFloat &APF) {
 
     if (APF.isNaN()) {
       Out << (APF.isNegative() ? '-' : '+');
-      APInt Payload = APF.getNaNPayload();
-      // The quiet bit of a NaN is the highest bit of the payload, so the
-      // preferred QNaN value happens to be the sign mask value.
-      if (Payload.isSignMask()) {
+      if (APF.bitwiseIsEqual(
+              APFloat::getQNaN(APF.getSemantics(), APF.isNegative()))) {
         Out << "qnan";
       } else {
         if (APF.isSignaling())
           Out << 's';
         Out << "nan(";
         // Clear out the signaling/quiet bit of the payload for output.
+        APInt Payload = APF.getNaNPayload();
         Payload.clearBit(Payload.getBitWidth() - 1);
         // Trim the string to exclude leading 0's.
         WriteFullHexAPInt(Out, Payload.trunc(Payload.getActiveBits()));
@@ -1723,7 +1722,11 @@ static void writeConstantInternal(raw_ostream &Out, const Constant *CV,
       Out << " ";
     }
 
-    writeAPFloatInternal(Out, CFP->getValueAPF());
+    // NaNs are spelled in terms of the datalayout's NaN encoding.
+    NaNEncoding Enc = WriterCtx.Context
+                          ? WriterCtx.Context->getDataLayout().getNaNEncoding()
+                          : NaNEncoding::QuietMSB;
+    writeAPFloatInternal(Out, CFP->getValueAPF().withNaNEncoding(Enc));
 
     if (Ty->isVectorTy())
       Out << ")";
@@ -5524,7 +5527,7 @@ void Value::print(raw_ostream &ROS, ModuleSlotTracker &MST,
     TypePrinting TypePrinter;
     TypePrinter.print(C->getType(), OS);
     OS << ' ';
-    AsmWriterContext WriterCtx(&TypePrinter, MST.getMachine());
+    AsmWriterContext WriterCtx(&TypePrinter, MST.getMachine(), MST.getModule());
     writeConstantInternal(OS, C, WriterCtx);
   } else if (isa<InlineAsm>(this) || isa<Argument>(this)) {
     this->printAsOperand(OS, /* PrintType */ true, MST);

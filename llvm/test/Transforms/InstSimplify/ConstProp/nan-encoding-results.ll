@@ -7,13 +7,9 @@
 ; significand bit set, 0x7FF4000000000000 has it clear.
 
 define float @constrained_trunc_nan_msb_set() strictfp {
-; QUIETMSB-LABEL: define float @constrained_trunc_nan_msb_set(
-; QUIETMSB-SAME: ) #[[ATTR0:[0-9]+]] {
-; QUIETMSB-NEXT:    ret float +qnan
-;
-; SIGNALINGMSB-LABEL: define float @constrained_trunc_nan_msb_set(
-; SIGNALINGMSB-SAME: ) #[[ATTR0:[0-9]+]] {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x3FFFFF)
+; CHECK-LABEL: define float @constrained_trunc_nan_msb_set(
+; CHECK-SAME: ) #[[ATTR0:[0-9]+]] {
+; CHECK-NEXT:    ret float +qnan
 ;
   %r = call float @llvm.experimental.constrained.trunc.f32(float 0x7FF8000000000000, metadata !"fpexcept.ignore") strictfp
   ret float %r
@@ -26,40 +22,31 @@ define float @constrained_trunc_nan_msb_clear() strictfp {
 ;
 ; SIGNALINGMSB-LABEL: define float @constrained_trunc_nan_msb_clear(
 ; SIGNALINGMSB-SAME: ) #[[ATTR0]] {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; SIGNALINGMSB-NEXT:    ret float +nan(0x200000)
 ;
   %r = call float @llvm.experimental.constrained.trunc.f32(float 0x7FF4000000000000, metadata !"fpexcept.ignore") strictfp
   ret float %r
 }
 
 define double @log_neg() {
-; QUIETMSB-LABEL: define double @log_neg() {
-; QUIETMSB-NEXT:    ret double +qnan
-;
-; SIGNALINGMSB-LABEL: define double @log_neg() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x7FFFFFFFFFFFF)
+; CHECK-LABEL: define double @log_neg() {
+; CHECK-NEXT:    ret double +qnan
 ;
   %r = call double @llvm.log.f64(double -1.0)
   ret double %r
 }
 
 define float @log2_neg() {
-; QUIETMSB-LABEL: define float @log2_neg() {
-; QUIETMSB-NEXT:    ret float +qnan
-;
-; SIGNALINGMSB-LABEL: define float @log2_neg() {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x3FFFFF)
+; CHECK-LABEL: define float @log2_neg() {
+; CHECK-NEXT:    ret float +qnan
 ;
   %r = call float @llvm.log2.f32(float -1.0)
   ret float %r
 }
 
 define double @pow_intrinsic_nan() {
-; QUIETMSB-LABEL: define double @pow_intrinsic_nan() {
-; QUIETMSB-NEXT:    ret double +qnan
-;
-; SIGNALINGMSB-LABEL: define double @pow_intrinsic_nan() {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x7FFFFFFFFFFFF)
+; CHECK-LABEL: define double @pow_intrinsic_nan() {
+; CHECK-NEXT:    ret double +qnan
 ;
   %r = call double @llvm.pow.f64(double 0x7FF8000000000000, double 2.0)
   ret double %r
@@ -71,8 +58,8 @@ define double @pow_libcall_nan() {
 ; QUIETMSB-NEXT:    ret double +qnan
 ;
 ; SIGNALINGMSB-LABEL: define double @pow_libcall_nan() {
-; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @pow(double +qnan, double 2.000000e+00)
-; SIGNALINGMSB-NEXT:    ret double +snan(0x7FFFFFFFFFFFF)
+; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @pow(double +snan(0x0), double 2.000000e+00)
+; SIGNALINGMSB-NEXT:    ret double +qnan
 ;
   %r = call double @pow(double 0x7FF8000000000000, double 2.0)
   ret double %r
@@ -84,8 +71,8 @@ define double @nextafter_nan() {
 ; QUIETMSB-NEXT:    ret double +qnan
 ;
 ; SIGNALINGMSB-LABEL: define double @nextafter_nan() {
-; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @nextafter(double +qnan, double 1.000000e+00)
-; SIGNALINGMSB-NEXT:    ret double +snan(0x7FFFFFFFFFFFF)
+; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @nextafter(double +snan(0x0), double 1.000000e+00)
+; SIGNALINGMSB-NEXT:    ret double +qnan
 ;
   %r = call double @nextafter(double 0x7FF8000000000000, double 1.0)
   ret double %r
@@ -97,8 +84,8 @@ define double @nextafter_nan_msb_clear() {
 ; QUIETMSB-NEXT:    ret double +qnan
 ;
 ; SIGNALINGMSB-LABEL: define double @nextafter_nan_msb_clear() {
-; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @nextafter(double +snan(0x4000000000000), double 1.000000e+00)
-; SIGNALINGMSB-NEXT:    ret double +snan(0x4000000000000)
+; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @nextafter(double +nan(0x4000000000000), double 1.000000e+00)
+; SIGNALINGMSB-NEXT:    ret double +nan(0x4000000000000)
 ;
   %r = call double @nextafter(double 0x7FF4000000000000, double 1.0)
   ret double %r
@@ -110,7 +97,7 @@ define double @nextafter_y_nan_msb_set() {
 ; QUIETMSB-NEXT:    ret double +qnan
 ;
 ; SIGNALINGMSB-LABEL: define double @nextafter_y_nan_msb_set() {
-; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @nextafter(double 1.000000e+00, double +qnan)
+; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @nextafter(double 1.000000e+00, double +snan(0x0))
 ; SIGNALINGMSB-NEXT:    ret double [[R]]
 ;
   %r = call double @nextafter(double 1.0, double 0x7FF8000000000000)
@@ -123,8 +110,8 @@ define double @nextafter_y_nan_msb_clear() {
 ; QUIETMSB-NEXT:    ret double [[R]]
 ;
 ; SIGNALINGMSB-LABEL: define double @nextafter_y_nan_msb_clear() {
-; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @nextafter(double 1.000000e+00, double +snan(0x4000000000000))
-; SIGNALINGMSB-NEXT:    ret double +snan(0x4000000000000)
+; SIGNALINGMSB-NEXT:    [[R:%.*]] = call double @nextafter(double 1.000000e+00, double +nan(0x4000000000000))
+; SIGNALINGMSB-NEXT:    ret double +nan(0x4000000000000)
 ;
   %r = call double @nextafter(double 1.0, double 0x7FF4000000000000)
   ret double %r

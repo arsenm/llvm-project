@@ -1353,10 +1353,10 @@ lltok::Kind LLLexer::LexFloatStr() {
       return lltok::FloatLiteral;
     }
 
-    // APFloat::convertFromString doesn't support qnan, so translate it to a
-    // nan payload string it does support.
+    // APFloat::convertFromString doesn't support qnan, so translate it to the
+    // default nan it does support.
     if (Label == "qnan") {
-      StrVal = *TokStart == '-' ? "-nan(0)" : "nan(0)";
+      StrVal = *TokStart == '-' ? "-nan" : "nan";
       return lltok::FloatLiteral;
     }
 

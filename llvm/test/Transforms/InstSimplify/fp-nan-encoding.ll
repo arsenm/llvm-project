@@ -8,104 +8,72 @@
 ; 0x7FA00000) has it clear.
 
 define float @fadd_nan_msb_set(float %x) {
-; QUIETMSB-LABEL: define float @fadd_nan_msb_set(
-; QUIETMSB-SAME: float [[X:%.*]]) {
-; QUIETMSB-NEXT:    ret float +qnan
-;
-; SIGNALINGMSB-LABEL: define float @fadd_nan_msb_set(
-; SIGNALINGMSB-SAME: float [[X:%.*]]) {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x3FFFFF)
+; CHECK-LABEL: define float @fadd_nan_msb_set(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    ret float +qnan
 ;
   %r = fadd float %x, 0x7FF8000000000000
   ret float %r
 }
 
 define float @fadd_nan_msb_set_payload(float %x) {
-; QUIETMSB-LABEL: define float @fadd_nan_msb_set_payload(
-; QUIETMSB-SAME: float [[X:%.*]]) {
-; QUIETMSB-NEXT:    ret float +nan(0x200000)
-;
-; SIGNALINGMSB-LABEL: define float @fadd_nan_msb_set_payload(
-; SIGNALINGMSB-SAME: float [[X:%.*]]) {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; CHECK-LABEL: define float @fadd_nan_msb_set_payload(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    ret float +nan(0x200000)
 ;
   %r = fadd float %x, 0x7FFC000000000000
   ret float %r
 }
 
 define float @fadd_nan_msb_clear(float %x) {
-; QUIETMSB-LABEL: define float @fadd_nan_msb_clear(
-; QUIETMSB-SAME: float [[X:%.*]]) {
-; QUIETMSB-NEXT:    ret float +nan(0x200000)
-;
-; SIGNALINGMSB-LABEL: define float @fadd_nan_msb_clear(
-; SIGNALINGMSB-SAME: float [[X:%.*]]) {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x200000)
+; CHECK-LABEL: define float @fadd_nan_msb_clear(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    ret float +nan(0x200000)
 ;
   %r = fadd float %x, 0x7FF4000000000000
   ret float %r
 }
 
 define double @fmul_undef(double %x) {
-; QUIETMSB-LABEL: define double @fmul_undef(
-; QUIETMSB-SAME: double [[X:%.*]]) {
-; QUIETMSB-NEXT:    ret double +qnan
-;
-; SIGNALINGMSB-LABEL: define double @fmul_undef(
-; SIGNALINGMSB-SAME: double [[X:%.*]]) {
-; SIGNALINGMSB-NEXT:    ret double +snan(0x7FFFFFFFFFFFF)
+; CHECK-LABEL: define double @fmul_undef(
+; CHECK-SAME: double [[X:%.*]]) {
+; CHECK-NEXT:    ret double +qnan
 ;
   %r = fmul double %x, undef
   ret double %r
 }
 
 define <3 x float> @fsub_vec_nan(<3 x float> %x) {
-; QUIETMSB-LABEL: define <3 x float> @fsub_vec_nan(
-; QUIETMSB-SAME: <3 x float> [[X:%.*]]) {
-; QUIETMSB-NEXT:    ret <3 x float> <float +qnan, float +nan(0x200000), float +nan(0x200000)>
-;
-; SIGNALINGMSB-LABEL: define <3 x float> @fsub_vec_nan(
-; SIGNALINGMSB-SAME: <3 x float> [[X:%.*]]) {
-; SIGNALINGMSB-NEXT:    ret <3 x float> <float +snan(0x3FFFFF), float +snan(0x200000), float +snan(0x200000)>
+; CHECK-LABEL: define <3 x float> @fsub_vec_nan(
+; CHECK-SAME: <3 x float> [[X:%.*]]) {
+; CHECK-NEXT:    ret <3 x float> <float +qnan, float +nan(0x200000), float +nan(0x200000)>
 ;
   %r = fsub <3 x float> %x, <float 0x7FF8000000000000, float 0x7FF4000000000000, float 0x7FFC000000000000>
   ret <3 x float> %r
 }
 
 define <vscale x 2 x half> @fdiv_scalable_nan(<vscale x 2 x half> %x) {
-; QUIETMSB-LABEL: define <vscale x 2 x half> @fdiv_scalable_nan(
-; QUIETMSB-SAME: <vscale x 2 x half> [[X:%.*]]) {
-; QUIETMSB-NEXT:    ret <vscale x 2 x half> splat (half +qnan)
-;
-; SIGNALINGMSB-LABEL: define <vscale x 2 x half> @fdiv_scalable_nan(
-; SIGNALINGMSB-SAME: <vscale x 2 x half> [[X:%.*]]) {
-; SIGNALINGMSB-NEXT:    ret <vscale x 2 x half> splat (half +snan(0x1FF))
+; CHECK-LABEL: define <vscale x 2 x half> @fdiv_scalable_nan(
+; CHECK-SAME: <vscale x 2 x half> [[X:%.*]]) {
+; CHECK-NEXT:    ret <vscale x 2 x half> splat (half +qnan)
 ;
   %r = fdiv <vscale x 2 x half> %x, splat (half 0xH7E00)
   ret <vscale x 2 x half> %r
 }
 
 define float @ldexp_nan_msb_set(i32 %y) {
-; QUIETMSB-LABEL: define float @ldexp_nan_msb_set(
-; QUIETMSB-SAME: i32 [[Y:%.*]]) {
-; QUIETMSB-NEXT:    ret float +qnan
-;
-; SIGNALINGMSB-LABEL: define float @ldexp_nan_msb_set(
-; SIGNALINGMSB-SAME: i32 [[Y:%.*]]) {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x3FFFFF)
+; CHECK-LABEL: define float @ldexp_nan_msb_set(
+; CHECK-SAME: i32 [[Y:%.*]]) {
+; CHECK-NEXT:    ret float +qnan
 ;
   %r = call float @llvm.ldexp.f32.i32(float 0x7FF8000000000000, i32 %y)
   ret float %r
 }
 
 define float @ldexp_undef(i32 %y) {
-; QUIETMSB-LABEL: define float @ldexp_undef(
-; QUIETMSB-SAME: i32 [[Y:%.*]]) {
-; QUIETMSB-NEXT:    ret float +qnan
-;
-; SIGNALINGMSB-LABEL: define float @ldexp_undef(
-; SIGNALINGMSB-SAME: i32 [[Y:%.*]]) {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x3FFFFF)
+; CHECK-LABEL: define float @ldexp_undef(
+; CHECK-SAME: i32 [[Y:%.*]]) {
+; CHECK-NEXT:    ret float +qnan
 ;
   %r = call float @llvm.ldexp.f32.i32(float undef, i32 %y)
   ret float %r
@@ -118,7 +86,7 @@ define float @minnum_nan_msb_set(float %x) {
 ;
 ; SIGNALINGMSB-LABEL: define float @minnum_nan_msb_set(
 ; SIGNALINGMSB-SAME: float [[X:%.*]]) {
-; SIGNALINGMSB-NEXT:    ret float +snan(0x3FFFFF)
+; SIGNALINGMSB-NEXT:    ret float +qnan
 ;
   %r = call float @llvm.minnum.f32(float %x, float 0x7FF8000000000000)
   ret float %r
@@ -138,16 +106,10 @@ define float @minnum_nan_msb_clear(float %x) {
 }
 
 define double @maximum_nan_msb_set(double %x) {
-; QUIETMSB-LABEL: define double @maximum_nan_msb_set(
-; QUIETMSB-SAME: double [[X:%.*]]) {
-; QUIETMSB-NEXT:    ret double -qnan
-;
-; SIGNALINGMSB-LABEL: define double @maximum_nan_msb_set(
-; SIGNALINGMSB-SAME: double [[X:%.*]]) {
-; SIGNALINGMSB-NEXT:    ret double -snan(0x7FFFFFFFFFFFF)
+; CHECK-LABEL: define double @maximum_nan_msb_set(
+; CHECK-SAME: double [[X:%.*]]) {
+; CHECK-NEXT:    ret double -qnan
 ;
   %r = call double @llvm.maximum.f64(double %x, double 0xFFF8000000000000)
   ret double %r
 }
-;; NOTE: These prefixes are unused and the list is autogenerated. Do not add tests below this line:
-; CHECK: {{.*}}

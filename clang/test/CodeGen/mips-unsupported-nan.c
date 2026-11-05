@@ -44,7 +44,7 @@
 // so the next highest bit is set to maintain NAN (not infinity).
 // In regular (2008) mode, the quiet bit is set to indicate QNAN.
 
-// CHECK-NANLEGACY: double +snan(0x4000000000000)
+// CHECK-NANLEGACY: double +nan(0x4000000000000)
 // CHECK-NAN2008: double +qnan
 
 double d =  __builtin_nan("");
@@ -52,7 +52,7 @@ double d =  __builtin_nan("");
 // This call creates a QNAN double with an empty payload and then truncates,
 // which keeps it quiet.
 
-// CHECK-NANLEGACY: float +snan(0x200000)
+// CHECK-NANLEGACY: float +nan(0x200000)
 // CHECK-NAN2008: float +qnan
 
 float f =  __builtin_nan("");

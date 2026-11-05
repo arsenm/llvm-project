@@ -1799,8 +1799,9 @@ bool ConstantInt::isValueValidForType(Type *Ty, int64_t Val) {
 }
 
 bool ConstantFP::isValueValidForType(Type *Ty, const APFloat& Val) {
-  // convert modifies in place, so make a copy.
-  APFloat Val2 = APFloat(Val);
+  // convert modifies in place, so make a copy. Types do not have a NaN
+  // encoding, so only the bits of the value matter.
+  APFloat Val2 = Val.withNaNEncoding(NaNEncoding::QuietMSB);
   bool losesInfo;
   switch (Ty->getTypeID()) {
   default:
