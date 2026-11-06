@@ -197,6 +197,14 @@ translateDataLayout(DataLayoutSpecInterface attribute,
       layoutStream << "-" << (isLittleEndian ? "e" : "E");
       continue;
     }
+    if (key.getValue() == DLTIDialect::kDataLayoutNaNEncodingKey) {
+      auto value = cast<StringAttr>(entry.getValue());
+      // Skip the default NaN encoding.
+      if (value.getValue() == DLTIDialect::kDataLayoutNaNEncodingSignalingMSB)
+        layoutStream << "-Ns";
+      continue;
+    }
+
     if (key.getValue() == DLTIDialect::kDataLayoutManglingModeKey) {
       auto value = cast<StringAttr>(entry.getValue());
       layoutStream << "-m:" << value.getValue();

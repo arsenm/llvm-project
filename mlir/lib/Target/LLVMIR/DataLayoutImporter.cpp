@@ -168,6 +168,25 @@ DataLayoutImporter::tryToEmplaceEndiannessEntry(StringRef endianness,
   return success();
 }
 
+LogicalResult
+DataLayoutImporter::tryToEmplaceNaNEncodingEntry(StringRef token) {
+  auto key = StringAttr::get(context, DLTIDialect::kDataLayoutNaNEncodingKey);
+  if (keyEntries.count(key))
+    return success();
+
+  StringRef encoding;
+  if (token == "q")
+    encoding = DLTIDialect::kDataLayoutNaNEncodingQuietMSB;
+  else if (token == "s")
+    encoding = DLTIDialect::kDataLayoutNaNEncodingSignalingMSB;
+  else
+    return failure();
+
+  keyEntries.try_emplace(
+      key, DataLayoutEntryAttr::get(key, StringAttr::get(context, encoding)));
+  return success();
+}
+
 LogicalResult DataLayoutImporter::tryToEmplaceManglingModeEntry(
     StringRef token, llvm::StringLiteral manglingKey) {
   auto key = StringAttr::get(context, manglingKey);
@@ -303,6 +322,15 @@ DataLayoutSpecInterface DataLayoutImporter::dataLayoutSpecFromDataLayoutStr() {
         return {};
       continue;
     }
+    // Parse the NaN encoding.
+    // Note that prefix here is "Nq" or "Ns", not a single character.
+    if (prefix->starts_with("N")) {
+      if (!token.empty() ||
+          failed(tryToEmplaceNaNEncodingEntry(prefix->drop_front(1))))
+        return {};
+      continue;
+    }
+
     // Parse the program address space.
     if (*prefix == "P") {
       if (failed(tryToEmplaceAddrSpaceEntry(

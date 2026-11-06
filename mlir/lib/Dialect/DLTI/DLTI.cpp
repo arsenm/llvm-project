@@ -682,6 +682,19 @@ public:
                             << DLTIDialect::kDataLayoutEndiannessBig << "' or '"
                             << DLTIDialect::kDataLayoutEndiannessLittle << "'";
     }
+    if (entryName == DLTIDialect::kDataLayoutNaNEncodingKey) {
+      auto value = dyn_cast<StringAttr>(entry.getValue());
+      if (value &&
+          (value.getValue() == DLTIDialect::kDataLayoutNaNEncodingQuietMSB ||
+           value.getValue() == DLTIDialect::kDataLayoutNaNEncodingSignalingMSB))
+        return success();
+      return emitError(loc)
+             << "'" << entryName
+             << "' data layout entry is expected to be either '"
+             << DLTIDialect::kDataLayoutNaNEncodingQuietMSB << "' or '"
+             << DLTIDialect::kDataLayoutNaNEncodingSignalingMSB << "'";
+    }
+
     if (entryName == DLTIDialect::kDataLayoutDefaultMemorySpaceKey ||
         entryName == DLTIDialect::kDataLayoutAllocaMemorySpaceKey ||
         entryName == DLTIDialect::kDataLayoutProgramMemorySpaceKey ||

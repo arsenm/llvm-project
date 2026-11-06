@@ -51,3 +51,17 @@ target datalayout = "A1-E-p270:16:32:64:8-p271:16:32:64-i64:64:128"
 ; CHECK: #dlti.dl_spec<
 ; CHECK-NOT:   "dlti.alloca_memory_space" =
 target datalayout = "A0"
+
+; // -----
+
+; CHECK: dlti.dl_spec =
+; CHECK: #dlti.dl_spec<
+; CHECK-SAME:   "dlti.nan_encoding" = "signaling_msb"
+target datalayout = "E-Ns"
+
+; // -----
+
+; CHECK: dlti.dl_spec =
+; CHECK: #dlti.dl_spec<
+; CHECK-SAME:   "dlti.nan_encoding" = "quiet_msb"
+target datalayout = "E-Nq"

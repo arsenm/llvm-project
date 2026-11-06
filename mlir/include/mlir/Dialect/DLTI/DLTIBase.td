@@ -49,6 +49,17 @@ def DLTI_Dialect : Dialect {
     constexpr const static ::llvm::StringLiteral
     kDataLayoutEndiannessLittle = "little";
 
+    // How the most significant bit of the trailing significand marks a NaN as
+    // quiet or signaling.
+    constexpr const static ::llvm::StringLiteral
+    kDataLayoutNaNEncodingKey = "dlti.nan_encoding";
+
+    constexpr const static ::llvm::StringLiteral
+    kDataLayoutNaNEncodingQuietMSB = "quiet_msb";
+
+    constexpr const static ::llvm::StringLiteral
+    kDataLayoutNaNEncodingSignalingMSB = "signaling_msb";
+
     // Mangling mode, a.k.a mangling style used to mangle llvm names.
     constexpr const static ::llvm::StringLiteral
     kDataLayoutManglingModeKey = "dlti.mangling_mode";

@@ -106,6 +106,9 @@ private:
   LogicalResult tryToEmplaceEndiannessEntry(StringRef endianness,
                                             StringRef token);
 
+  /// Adds a NaN encoding entry if there is none yet.
+  LogicalResult tryToEmplaceNaNEncodingEntry(StringRef token);
+
   /// Adds an alloca address space entry if there is none yet.
   LogicalResult tryToEmplaceAddrSpaceEntry(StringRef token,
                                            llvm::StringLiteral spaceKey);

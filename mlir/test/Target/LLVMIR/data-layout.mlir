@@ -51,6 +51,22 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<
 
 // -----
 
+// CHECK: target datalayout = "E-Ns"
+module attributes {dlti.dl_spec = #dlti.dl_spec<
+#dlti.dl_entry<"dlti.endianness", "big">,
+#dlti.dl_entry<"dlti.nan_encoding", "signaling_msb">
+>} {}
+
+// -----
+
+// CHECK: target datalayout = "E"
+module attributes {dlti.dl_spec = #dlti.dl_spec<
+#dlti.dl_entry<"dlti.endianness", "big">,
+#dlti.dl_entry<"dlti.nan_encoding", "quiet_msb">
+>} {}
+
+// -----
+
 // expected-error@below {{unsupported data layout for non-signless integer 'ui64'}}
 module attributes {dlti.dl_spec = #dlti.dl_spec<
 #dlti.dl_entry<ui64, dense<[64,128]> : vector<2xi64>>>

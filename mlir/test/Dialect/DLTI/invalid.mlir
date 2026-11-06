@@ -76,6 +76,12 @@ module <{dlti = 42 : i32}> {}
 
 // -----
 
+// expected-error@below {{'dlti.nan_encoding' data layout entry is expected to be either 'quiet_msb' or 'signaling_msb'}}
+"test.op_with_data_layout"() ({
+}) { dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<"dlti.nan_encoding", "legacy">> } : () -> ()
+
+// -----
+
 // Mismatching entries don't combine.
 "test.op_with_data_layout"() ({
   // expected-error@below {{data layout does not combine with layouts of enclosing ops}}
