@@ -1024,6 +1024,35 @@ TEST(ConstantsTest, NaNEncodingValue) {
   EXPECT_EQ(C, Splat->getSplatValue());
 }
 
+TEST(ConstantsTest, ToConstantFPRangeNaNEncoding) {
+  LLVMContext Context;
+  Type *FloatTy = Type::getFloatTy(Context);
+  const fltSemantics &Sem = APFloat::IEEEsingleSignalingMSB();
+  Constant *MSBSet = ConstantFP::get(
+      FloatTy, APFloat(APFloat::IEEEsingle(), APInt(32, 0x7FC00000)));
+  Constant *MSBClear = ConstantFP::get(
+      FloatTy, APFloat(APFloat::IEEEsingle(), APInt(32, 0x7FBFFFFF)));
+
+  ConstantFPRange CR = MSBSet->toConstantFPRange(NaNEncoding::SignalingMSB);
+  EXPECT_EQ(&Sem, &CR.getSemantics());
+  EXPECT_TRUE(CR.containsSNaN());
+  EXPECT_FALSE(CR.containsQNaN());
+  CR = MSBClear->toConstantFPRange(NaNEncoding::SignalingMSB);
+  EXPECT_TRUE(CR.containsQNaN());
+  EXPECT_FALSE(CR.containsSNaN());
+  EXPECT_TRUE(MSBSet->toConstantFPRange().containsQNaN());
+
+  auto *VecTy = FixedVectorType::get(FloatTy, 2);
+  Constant *Vec = ConstantVector::get({MSBSet, ConstantFP::get(FloatTy, 1.0)});
+  CR = Vec->toConstantFPRange(NaNEncoding::SignalingMSB);
+  EXPECT_EQ(&Sem, &CR.getSemantics());
+  EXPECT_TRUE(CR.containsSNaN());
+  EXPECT_FALSE(CR.containsQNaN());
+  EXPECT_EQ(
+      ConstantFPRange::getFull(Sem),
+      PoisonValue::get(VecTy)->toConstantFPRange(NaNEncoding::SignalingMSB));
+}
+
 TEST(ConstantsTest, ToConstantFPRangeVector) {
   LLVMContext Context;
   Type *FloatTy = Type::getFloatTy(Context);

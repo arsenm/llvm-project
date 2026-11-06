@@ -2023,22 +2023,24 @@ ConstantRange Constant::toConstantRange() const {
   return ConstantRange::getFull(BitWidth);
 }
 
-ConstantFPRange Constant::toConstantFPRange() const {
+ConstantFPRange Constant::toConstantFPRange(NaNEncoding Enc) const {
   if (auto *CFP = dyn_cast<ConstantFP>(this))
-    return ConstantFPRange(CFP->getValue());
+    return ConstantFPRange(CFP->getValue().withNaNEncoding(Enc));
 
-  const fltSemantics &Sem = getType()->getScalarType()->getFltSemantics();
+  const fltSemantics &Sem = APFloat::getSemanticsWithNaNEncoding(
+      getType()->getScalarType()->getFltSemantics(), Enc);
   if (!getType()->isVectorTy())
     return ConstantFPRange::getFull(Sem);
 
   if (auto *CFP =
           dyn_cast_or_null<ConstantFP>(getSplatValue(/*AllowPoison=*/true)))
-    return ConstantFPRange(CFP->getValue());
+    return ConstantFPRange(CFP->getValue().withNaNEncoding(Enc));
 
   if (auto *CDV = dyn_cast<ConstantDataVector>(this)) {
     ConstantFPRange CR = ConstantFPRange::getEmpty(Sem);
     for (unsigned I = 0, E = CDV->getNumElements(); I < E; ++I)
-      CR = CR.unionWith(ConstantFPRange(CDV->getElementAsAPFloat(I)));
+      CR = CR.unionWith(
+          ConstantFPRange(CDV->getElementAsAPFloat(I).withNaNEncoding(Enc)));
     return CR;
   }
 
@@ -2053,7 +2055,7 @@ ConstantFPRange Constant::toConstantFPRange() const {
       auto *CFP = dyn_cast<ConstantFP>(Elem);
       if (!CFP)
         return ConstantFPRange::getFull(Sem);
-      CR = CR.unionWith(ConstantFPRange(CFP->getValue()));
+      CR = CR.unionWith(ConstantFPRange(CFP->getValue().withNaNEncoding(Enc)));
     }
     return CR;
   }

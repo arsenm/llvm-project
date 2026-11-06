@@ -328,6 +328,28 @@ TEST_F(ConstantFPRangeTest, Basics) {
   EXPECT_TRUE(Some.contains(SomeNeg));
 }
 
+TEST(ConstantFPRangeNaNEncodingTest, Basics) {
+  // With SignalingMSB semantics, a set most significant significand bit marks
+  // a signaling NaN.
+  const fltSemantics &Sem = APFloat::IEEEsingleSignalingMSB();
+  APFloat MSBSet(Sem, APInt(32, 0x7FC00000));
+  APFloat MSBClear(Sem, APInt(32, 0x7FBFFFFF));
+
+  ConstantFPRange SNaN(MSBSet);
+  EXPECT_TRUE(SNaN.containsSNaN());
+  EXPECT_FALSE(SNaN.containsQNaN());
+  ConstantFPRange QNaN(MSBClear);
+  EXPECT_TRUE(QNaN.containsQNaN());
+  EXPECT_FALSE(QNaN.containsSNaN());
+
+  ConstantFPRange QNaNOnly =
+      ConstantFPRange::getNaNOnly(Sem, /*MayBeQNaN=*/true, /*MayBeSNaN=*/false);
+  EXPECT_TRUE(QNaNOnly.contains(MSBClear));
+  EXPECT_FALSE(QNaNOnly.contains(MSBSet));
+  EXPECT_EQ(fcQNan, QNaN.classify());
+  EXPECT_EQ(fcSNan, SNaN.classify());
+}
+
 TEST_F(ConstantFPRangeTest, Equality) {
   EXPECT_EQ(Full, Full);
   EXPECT_EQ(Empty, Empty);

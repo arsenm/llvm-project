@@ -13,6 +13,7 @@
 #ifndef LLVM_IR_CONSTANT_H
 #define LLVM_IR_CONSTANT_H
 
+#include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/IR/User.h"
 #include "llvm/IR/Value.h"
 #include "llvm/Support/Casting.h"
@@ -181,8 +182,10 @@ public:
 
   /// Convert constant to an approximate constant floating point range. For
   /// vectors, the range is the union over the element ranges. Poison elements
-  /// are ignored.
-  LLVM_ABI ConstantFPRange toConstantFPRange() const;
+  /// are ignored. NaNs are classified with \p Enc, which is also the NaN
+  /// encoding of the range's semantics.
+  LLVM_ABI ConstantFPRange
+  toConstantFPRange(NaNEncoding Enc = NaNEncoding::QuietMSB) const;
 
   /// Called if some element of this constant is no longer valid.
   /// At this point only other constants may be on the use_list for this
