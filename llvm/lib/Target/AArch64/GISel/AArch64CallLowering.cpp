@@ -359,8 +359,7 @@ struct OutgoingArgHandler : public CallLowering::OutgoingValueHandler {
     const MachineRegisterInfo &MRI = MF.getRegInfo();
     // Print the defining instruction for the value.
     auto *DefMI = MRI.getVRegDef(ValVReg);
-    assert(DefMI && "No defining instruction");
-    for (;;) {
+    while (DefMI) {
       // Look through nodes that don't alter the bits of the incoming value.
       unsigned Op = DefMI->getOpcode();
       if (Op == TargetOpcode::G_ZEXT || Op == TargetOpcode::G_ANYEXT ||
@@ -371,12 +370,12 @@ struct OutgoingArgHandler : public CallLowering::OutgoingValueHandler {
       break;
     }
 
-    auto *Load = dyn_cast<GLoad>(DefMI);
+    auto *Load = dyn_cast_if_present<GLoad>(DefMI);
     if (!Load)
       return true;
     Register LoadReg = Load->getPointerReg();
     auto *LoadAddrDef = MRI.getVRegDef(LoadReg);
-    if (LoadAddrDef->getOpcode() != TargetOpcode::G_FRAME_INDEX)
+    if (!LoadAddrDef || LoadAddrDef->getOpcode() != TargetOpcode::G_FRAME_INDEX)
       return true;
     const MachineFrameInfo &MFI = MF.getFrameInfo();
     int LoadFI = LoadAddrDef->getOperand(1).getIndex();

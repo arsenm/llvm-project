@@ -703,8 +703,7 @@ bool AArch64RegisterBankInfo::hasFPConstraints(const MachineInstr &MI,
     return false;
 
   return any_of(MI.explicit_uses(), [&](const MachineOperand &Op) {
-    return Op.isReg() &&
-           onlyDefinesFP(*MRI.getVRegDef(Op.getReg()), MRI, TRI, Depth + 1);
+    return Op.isReg() && onlyDefinesFP(Op.getReg(), MRI, TRI, Depth + 1);
   });
 }
 
@@ -799,6 +798,31 @@ bool AArch64RegisterBankInfo::onlyDefinesFP(const MachineInstr &MI,
     break;
   }
   return hasFPConstraints(MI, MRI, TRI, Depth);
+}
+
+bool AArch64RegisterBankInfo::onlyDefinesFP(Register Reg,
+                                            const MachineRegisterInfo &MRI,
+                                            const AArch64RegisterInfo &TRI,
+                                            unsigned Depth) const {
+  if (const MachineInstr *DefMI = MRI.getVRegDef(Reg))
+    return onlyDefinesFP(*DefMI, MRI, TRI, Depth);
+
+  MachineBasicBlock *MBB = MRI.getBlockArgDef(Reg);
+  if (!MBB)
+    return false;
+
+  if (const RegisterBank *RB = getRegBank(Reg, MRI, TRI))
+    return RB == &AArch64::FPRRegBank;
+
+  if (Depth > MaxFPRSearchDepth)
+    return false;
+
+  unsigned ArgNo = find(MBB->getBlockArgs(), Reg) - MBB->getBlockArgs().begin();
+  return any_of(MBB->predecessors(), [&](MachineBasicBlock *Pred) {
+    const MachineInstr *SA = Pred->findSuccArgs(MBB);
+    return SA && onlyDefinesFP(SA->getOperand(ArgNo + 1).getReg(), MRI, TRI,
+                               Depth + 1);
+  });
 }
 
 bool AArch64RegisterBankInfo::prefersFPUse(const MachineInstr &MI,
@@ -1075,10 +1099,10 @@ AArch64RegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     LLT ScalarTy = MRI.getType(ScalarReg);
     auto ScalarDef = MRI.getVRegDef(ScalarReg);
     // We want to select dup(load) into LD1R.
-    if (ScalarDef->getOpcode() == TargetOpcode::G_LOAD)
+    if (ScalarDef && ScalarDef->getOpcode() == TargetOpcode::G_LOAD)
       OpRegBankIdx = {PMI_FirstFPR, PMI_FirstFPR};
     else if (getRegBank(ScalarReg, MRI, TRI) == &AArch64::FPRRegBank ||
-             onlyDefinesFP(*ScalarDef, MRI, TRI))
+             onlyDefinesFP(ScalarReg, MRI, TRI))
       OpRegBankIdx = {PMI_FirstFPR, PMI_FirstFPR};
     else {
       if (ScalarTy.getSizeInBits() < 32 &&
@@ -1215,8 +1239,7 @@ AArch64RegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     if (OpRegBankIdx[0] == PMI_FirstGPR) {
       Register VReg = MI.getOperand(0).getReg();
       if (VReg) {
-        MachineInstr *DefMI = MRI.getVRegDef(VReg);
-        if (onlyDefinesFP(*DefMI, MRI, TRI)) {
+        if (onlyDefinesFP(VReg, MRI, TRI)) {
           OpRegBankIdx[0] = PMI_FirstFPR;
           break;
         }
@@ -1233,8 +1256,7 @@ AArch64RegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
       Register VReg = MI.getOperand(1).getReg();
       if (!VReg)
         break;
-      MachineInstr *DefMI = MRI.getVRegDef(VReg);
-      if (onlyDefinesFP(*DefMI, MRI, TRI))
+      if (onlyDefinesFP(VReg, MRI, TRI))
         OpRegBankIdx[1] = PMI_FirstFPR;
       break;
     }
@@ -1292,9 +1314,8 @@ AArch64RegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     // This isn't passed explicitly in a register to fcsel/csel.
     for (unsigned Idx = 2; Idx < 4; ++Idx) {
       Register VReg = MI.getOperand(Idx).getReg();
-      MachineInstr *DefMI = MRI.getVRegDef(VReg);
       if (getRegBank(VReg, MRI, TRI) == &AArch64::FPRRegBank ||
-          onlyDefinesFP(*DefMI, MRI, TRI))
+          onlyDefinesFP(VReg, MRI, TRI))
         ++NumFP;
     }
 
@@ -1383,14 +1404,13 @@ AArch64RegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     // build_vector has all constant operands, which may be better to leave as
     // gpr without copies, so it can be matched in imported patterns.
     MachineInstr *DefMI = MRI.getVRegDef(VReg);
-    unsigned DefOpc = DefMI->getOpcode();
     const LLT SrcTy = MRI.getType(VReg);
     if (all_of(MI.operands(), [&](const MachineOperand &Op) {
           APInt Cst;
           return Op.isDef() || mi_match(Op.getReg(), MRI, m_ICst(Cst));
         }))
       break;
-    if (isPreISelGenericFloatingPointOpcode(DefOpc) ||
+    if ((DefMI && isPreISelGenericFloatingPointOpcode(DefMI->getOpcode())) ||
         SrcTy.getSizeInBits() < 32 ||
         getRegBank(VReg, MRI, TRI) == &AArch64::FPRRegBank) {
       // Have a floating point op.

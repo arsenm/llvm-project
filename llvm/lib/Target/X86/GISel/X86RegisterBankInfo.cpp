@@ -98,8 +98,7 @@ bool X86RegisterBankInfo::hasFPConstraints(const MachineInstr &MI,
     return false;
 
   return any_of(MI.explicit_uses(), [&](const MachineOperand &Op) {
-    return Op.isReg() &&
-           onlyDefinesFP(*MRI.getVRegDef(Op.getReg()), MRI, TRI, Depth + 1);
+    return Op.isReg() && onlyDefinesFP(Op.getReg(), MRI, TRI, Depth + 1);
   });
 }
 
@@ -136,6 +135,31 @@ bool X86RegisterBankInfo::onlyDefinesFP(const MachineInstr &MI,
     break;
   }
   return hasFPConstraints(MI, MRI, TRI, Depth);
+}
+
+bool X86RegisterBankInfo::onlyDefinesFP(Register Reg,
+                                        const MachineRegisterInfo &MRI,
+                                        const TargetRegisterInfo &TRI,
+                                        unsigned Depth) const {
+  if (const MachineInstr *DefMI = MRI.getVRegDef(Reg))
+    return onlyDefinesFP(*DefMI, MRI, TRI, Depth);
+
+  MachineBasicBlock *MBB = MRI.getBlockArgDef(Reg);
+  if (!MBB)
+    return false;
+
+  if (const RegisterBank *RB = getRegBank(Reg, MRI, TRI))
+    return RB == &getRegBank(X86::PSRRegBankID);
+
+  if (Depth > MaxFPRSearchDepth)
+    return false;
+
+  unsigned ArgNo = find(MBB->getBlockArgs(), Reg) - MBB->getBlockArgs().begin();
+  return any_of(MBB->predecessors(), [&](MachineBasicBlock *Pred) {
+    const MachineInstr *SA = Pred->findSuccArgs(MBB);
+    return SA && onlyDefinesFP(SA->getOperand(ArgNo + 1).getReg(), MRI, TRI,
+                               Depth + 1);
+  });
 }
 
 X86GenRegisterBankInfo::PartialMappingIdx
@@ -384,10 +408,10 @@ X86RegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
     if (!VReg)
       break;
     MachineInstr *DefMI = MRI.getVRegDef(VReg);
-    bool IsFP = onlyDefinesFP(*DefMI, MRI, TRI);
+    bool IsFP = onlyDefinesFP(VReg, MRI, TRI);
     // A load goes to the FP bank as soon as one of its users only uses FP, see
     // the G_LOAD case above.
-    if (!IsFP && DefMI->getOpcode() == TargetOpcode::G_LOAD)
+    if (!IsFP && DefMI && DefMI->getOpcode() == TargetOpcode::G_LOAD)
       IsFP = any_of(MRI.use_nodbg_instructions(VReg),
                     [&](const MachineInstr &UseMI) {
                       return onlyUsesFP(UseMI, MRI, TRI);

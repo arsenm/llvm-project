@@ -1110,6 +1110,8 @@ static unsigned getCmpOperandFoldingProfit(Register CmpOp,
     return 0;
 
   MachineInstr *Def = getDefIgnoringCopies(CmpOp, MRI);
+  if (!Def)
+    return 0;
   if (IsSupportedExtend(*Def))
     return 1;
 
@@ -1122,7 +1124,7 @@ static unsigned getCmpOperandFoldingProfit(Register CmpOp,
       uint64_t ShiftAmt = MaybeShiftAmt->Value.getZExtValue();
       MachineInstr *ShiftLHS =
           getDefIgnoringCopies(Def->getOperand(1).getReg(), MRI);
-      if (IsSupportedExtend(*ShiftLHS))
+      if (ShiftLHS && IsSupportedExtend(*ShiftLHS))
         return (ShiftAmt <= 4) ? 2 : 1;
       LLT Ty = MRI.getType(Def->getOperand(0).getReg());
       if (Ty.isVector())
