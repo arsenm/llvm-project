@@ -567,6 +567,12 @@ bool MachinePipelinerImpl::canPipelineLoop(MachineLoop &L) {
     return false;
   }
 
+  // Loop-carried values are only modeled through PHIs.
+  if (MF->getProperties().hasUsesBlockArgs()) {
+    LLVM_DEBUG(dbgs() << "Cannot pipeline loop with block arguments\n");
+    return false;
+  }
+
   if (hasPHICycle(L.getHeader(), MF->getRegInfo())) {
     LLVM_DEBUG(dbgs() << "Cannot pipeline loop due to PHI cycle\n");
     return false;

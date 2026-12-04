@@ -1046,6 +1046,10 @@ bool HexagonEarlyIfConversion::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
 
+  // TODO: Merge the values of block arguments with muxes like PHIs.
+  if (MF.getProperties().hasUsesBlockArgs())
+    return false;
+
   auto &ST = MF.getSubtarget<HexagonSubtarget>();
   CLOpts = &ST.getCLOpts();
   HII = ST.getInstrInfo();

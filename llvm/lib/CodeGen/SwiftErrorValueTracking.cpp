@@ -239,12 +239,10 @@ void SwiftErrorValueTracking::propagateVRegs() {
       auto const *RC = TLI->getRegClassFor(TLI->getPointerTy(DL));
       Register PHIVReg =
           UpwardsUse ? UUseVReg : MF->getRegInfo().createVirtualRegister(RC);
-      MachineInstrBuilder PHI =
-          BuildMI(*MBB, MBB->getFirstNonPHI(), DLoc,
-                  TII->get(TargetOpcode::PHI), PHIVReg);
-      for (auto BBRegPair : VRegs) {
-        PHI.addReg(BBRegPair.second).addMBB(BBRegPair.first);
-      }
+      SmallVector<std::pair<Register, MachineBasicBlock *>, 4> Incomings;
+      for (auto BBRegPair : VRegs)
+        Incomings.emplace_back(BBRegPair.second, BBRegPair.first);
+      TII->buildValueMerge(*MBB, DLoc, PHIVReg, Incomings);
 
       // We did not have a definition in this block before: store the phi's vreg
       // as this block downward exposed def.
@@ -258,7 +256,7 @@ void SwiftErrorValueTracking::propagateVRegs() {
   for (const auto &Use : VRegUpwardsUse) {
     const MachineBasicBlock *UseBB = Use.first.first;
     Register VReg = Use.second;
-    if (!MRI.def_empty(VReg))
+    if (!MRI.def_empty(VReg) || MRI.isBlockArgDef(VReg))
       continue;
 
 #ifdef EXPENSIVE_CHECKS

@@ -1,0 +1,19 @@
+# RUN: not --crash llc %s -mtriple=x86_64-- -run-pass=none -filetype=null 2>&1 | FileCheck %s
+
+# CHECK: *** Bad machine code: Block has arguments without UsesBlockArgs property set ***
+# CHECK: - basic block: %bb.1
+
+---
+name: block_arguments_without_property
+tracksRegLiveness: true
+body: |
+  bb.0:
+    %0:gr32 = MOV32ri 7
+    SUCC_ARGS %bb.1, %0
+    JMP_1 %bb.1
+
+  bb.1:
+    arguments: %1:gr32
+    $eax = COPY %1
+    RET64 implicit $eax
+...

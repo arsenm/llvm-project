@@ -1,0 +1,28 @@
+# RUN: llc -mtriple=x86_64-- -passes='require<live-intervals>,phi-node-elimination,print<live-intervals>' -filetype=null %s 2>&1 | FileCheck %s
+
+# The last copy inserted for the edge takes the slot index of the SUCC_ARGS.
+
+# CHECK: 32B{{[[:space:]]+}}%1:gr32 = COPY $esi
+# CHECK-NEXT: {{^[0-9]+B[[:space:]]+}}%{{[0-9]+}}:gr32 = COPY %0:gr32
+# CHECK-NEXT: 48B{{[[:space:]]+}}%{{[0-9]+}}:gr32 = COPY %1:gr32
+# CHECK-NEXT: 64B{{[[:space:]]+}}JMP_1 %bb.1
+
+---
+name: copy_takes_succ_args_slot
+tracksRegLiveness: true
+usesBlockArgs: true
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $edi, $esi
+    %0:gr32 = COPY $edi
+    %1:gr32 = COPY $esi
+    SUCC_ARGS %bb.1, %0, %1
+    JMP_1 %bb.1
+
+  bb.1:
+    arguments: %a:gr32, %b:gr32
+    %sum:gr32 = ADD32rr %a, %b, implicit-def dead $eflags
+    $eax = COPY %sum
+    RET64 implicit $eax
+...

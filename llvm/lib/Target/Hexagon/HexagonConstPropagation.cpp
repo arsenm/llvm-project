@@ -841,6 +841,8 @@ void MachineConstPropagator::removeCFGEdge(MachineBasicBlock *From,
       MachineBasicBlock *To) {
   // First, remove the CFG successor/predecessor information.
   From->removeSuccessor(To);
+  if (MachineInstr *SA = From->findSuccArgs(To))
+    SA->eraseFromParent();
   // Remove all corresponding PHI operands in the To block.
   for (MachineInstr &PN : To->phis()) {
     // reg0 = PHI reg1, bb2, reg3, bb4, ...
@@ -858,6 +860,13 @@ void MachineConstPropagator::removeCFGEdge(MachineBasicBlock *From,
 void MachineConstPropagator::propagate(MachineFunction &MF) {
   MachineBasicBlock *Entry = GraphTraits<MachineFunction*>::getEntryNode(&MF);
   unsigned EntryNum = Entry->getNumber();
+
+  // A block argument has no defining instruction to evaluate. Nothing is known
+  // about its value.
+  for (const MachineBasicBlock &B : MF) {
+    for (Register Arg : B.getBlockArgs())
+      Cells.update(Arg, Bottom);
+  }
 
   // Start with a fake edge, just to process the entry node.
   FlowQ.push(CFGEdge(EntryNum, EntryNum));
@@ -2522,6 +2531,12 @@ APInt HexagonConstEvaluator::getCmpImm(unsigned Opc, unsigned OpX,
 }
 
 void HexagonConstEvaluator::replaceWithNop(MachineInstr &MI) {
+  // A nop that replaces a branch must not be left after the SUCC_ARGS.
+  MachineBasicBlock &B = *MI.getParent();
+  MachineBasicBlock::iterator At = B.getBlockEndInsertPt();
+  if (MI.isTerminator() && At->isSuccArgs())
+    B.splice(At, &B, MI.getIterator());
+
   MI.setDesc(HII.get(Hexagon::A2_nop));
   while (MI.getNumOperands() > 0)
     MI.removeOperand(0);

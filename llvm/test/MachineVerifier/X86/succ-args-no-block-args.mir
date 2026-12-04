@@ -1,0 +1,18 @@
+# RUN: not --crash llc %s -mtriple=x86_64-- -run-pass=none -filetype=null 2>&1 | FileCheck %s
+
+# CHECK: *** Bad machine code: SUCC_ARGS successor has no block arguments ***
+# CHECK: - instruction: SUCC_ARGS %bb.1, %0:gr32
+
+---
+name: succ_args_to_block_without_arguments
+tracksRegLiveness: true
+usesBlockArgs: true
+body: |
+  bb.0:
+    %0:gr32 = MOV32ri 7
+    SUCC_ARGS %bb.1, %0
+    JMP_1 %bb.1
+
+  bb.1:
+    RET64
+...

@@ -590,6 +590,9 @@ void HexagonGenInsert::buildOrderingMF(RegisterOrdering &RO) const {
     if (!CMS->BT.reached(&B))
       continue;
 
+    for (Register Arg : B.getBlockArgs())
+      RO.insert(std::make_pair(Arg, Index++));
+
     for (const MachineInstr &MI : B) {
       for (const MachineOperand &MO : MI.operands()) {
         if (MO.isReg() && MO.isDef()) {
@@ -1013,11 +1016,10 @@ void HexagonGenInsert::findRemovableRegisters(unsigned VR, IFRecord IF,
         continue;
       RMs.insert(R);
       const MachineInstr *DefI = MRI->getVRegDef(R);
-      assert(DefI);
-      // Do not iterate past PHI nodes to avoid infinite loops. This can
-      // make the final set a bit less accurate, but the removable register
-      // sets are an approximation anyway.
-      if (DefI->isPHI())
+      // Do not iterate past PHI nodes or block arguments to avoid infinite
+      // loops. This can make the final set a bit less accurate, but the
+      // removable register sets are an approximation anyway.
+      if (!DefI || DefI->isPHI())
         continue;
       getInstrUses(DefI, Regs[OtherS]);
     }
@@ -1141,13 +1143,21 @@ void HexagonGenInsert::pruneUsesTooFar(unsigned VR, const UnsignedMap &RPO,
 
   for (unsigned i = LL.size(); i > 0; --i) {
     unsigned SR = LL[i-1].first.SrcR, IR = LL[i-1].first.InsR;
-    const MachineInstr *DefS = MRI->getVRegDef(SR);
-    const MachineInstr *DefI = MRI->getVRegDef(IR);
-    unsigned DSV = distance(DefS, DefV, RPO, BlockSizes, M);
-    if (DSV < Cutoff) {
-      unsigned DIV = distance(DefI, DefV, RPO, BlockSizes, M);
-      if (DIV < Cutoff)
-        continue;
+    // A block argument is defined at the top of its block.
+    auto GetDef = [this](Register R) -> const MachineInstr * {
+      if (const MachineBasicBlock *ArgB = MRI->getBlockArgDef(R))
+        return ArgB->empty() ? nullptr : &ArgB->front();
+      return MRI->getVRegDef(R);
+    };
+    const MachineInstr *DefS = GetDef(SR);
+    const MachineInstr *DefI = GetDef(IR);
+    if (DefS && DefI) {
+      unsigned DSV = distance(DefS, DefV, RPO, BlockSizes, M);
+      if (DSV < Cutoff) {
+        unsigned DIV = distance(DefI, DefV, RPO, BlockSizes, M);
+        if (DIV < Cutoff)
+          continue;
+      }
     }
     LL.erase(LL.begin()+(i-1));
   }

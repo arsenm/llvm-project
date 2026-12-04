@@ -467,7 +467,7 @@ FunctionInfo MachineSMEABI::collectNeededZAStates(SMEAttrs SMEFnAttrs) {
     LiveUnits.addLiveOuts(MBB);
 
     Block.PhysLiveRegsAtExit = getPhysLiveRegs(LiveUnits);
-    auto FirstTerminatorInsertPt = MBB.getFirstTerminator();
+    auto FirstTerminatorInsertPt = MBB.getBlockEndInsertPt();
     auto FirstNonPhiInsertPt = MBB.getFirstNonPHI();
     for (MachineInstr &MI : reverse(MBB)) {
       if (MI.isDebugInstr())
@@ -556,7 +556,7 @@ MachineSMEABI::findStateChangeInsertionPoint(
     InsertPt = Inst->InsertPt;
     PhysLiveRegs = Inst->PhysLiveRegs;
   } else {
-    InsertPt = MBB.getFirstTerminator();
+    InsertPt = MBB.getBlockEndInsertPt();
     PhysLiveRegs = Block.PhysLiveRegsAtExit;
   }
 

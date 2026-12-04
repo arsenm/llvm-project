@@ -138,9 +138,22 @@ MachineBasicBlock *fixBrTableDefault(MachineInstr &MI, MachineBasicBlock *MBB,
     MI.addOperand(MF, MachineOperand::CreateMBB(TBB));
   }
 
+  // The header keeps forwarding block arguments to the default target unless
+  // the jump table block already forwards the same values to it.
+  SmallVector<MachineInstr *, 2> HeaderSuccArgs;
+  for (MachineInstr &SA : make_early_inc_range(HeaderMBB->succ_args())) {
+    if (MBB->findSuccArgs(SA.getOperand(0).getMBB()))
+      SA.eraseFromParent();
+    else
+      HeaderSuccArgs.push_back(&SA);
+  }
+
   // Remove any branches from the header and splice in the jump table instead
   TII.removeBranch(*HeaderMBB, nullptr);
   HeaderMBB->splice(HeaderMBB->end(), MBB, MBB->begin(), MBB->end());
+  for (MachineInstr *SA : HeaderSuccArgs)
+    HeaderMBB->splice(HeaderMBB->getFirstTerminator(), HeaderMBB,
+                      SA->getIterator());
 
   // Update CFG to skip the old jump table block. Remove shared successors
   // before transferring to avoid duplicated successors.

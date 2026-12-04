@@ -292,6 +292,8 @@ bool Combiner::combineMachineInstrs() {
     // down RPOT.
     RAIIMFObsDelInstaller DelInstall(MF, *ObserverWrapper);
     for (MachineBasicBlock *MBB : post_order(&MF)) {
+      if (EnableDCE)
+        MFChanged |= MBB->removeDeadBlockArgs() != 0;
       for (MachineInstr &CurMI :
            llvm::make_early_inc_range(llvm::reverse(*MBB))) {
         // Erase dead insts before even adding to the list.

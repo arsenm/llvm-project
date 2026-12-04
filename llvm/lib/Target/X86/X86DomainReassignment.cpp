@@ -431,7 +431,7 @@ bool X86DomainReassignmentImpl::visitRegister(
     return true;
   }
 
-  if (!MRI->hasOneDef(Reg))
+  if (!MRI->hasOneDef(Reg) && !MRI->isBlockArgDef(Reg))
     return true;
 
   RegDomain RD = getDomain(MRI->getRegClass(Reg), MRI->getTargetRegisterInfo());
@@ -550,30 +550,54 @@ void X86DomainReassignmentImpl::buildClosure(Closure &C, Register Reg) {
       continue;
     EnclosedEdges[CurReg] = C.getID();
 
-    MachineInstr *DefMI = MRI->getVRegDef(CurReg);
-    if (!encloseInstr(C, DefMI))
-      return;
-
-    // Add register used by the defining MI to the worklist.
-    // Do not add registers which are used in address calculation, they will be
-    // added to a different closure.
-    int OpEnd = DefMI->getNumOperands();
-    int MemOp = X86II::getMemoryOperandIdx(DefMI->getDesc());
-    for (int OpIdx = 0; OpIdx < OpEnd; ++OpIdx) {
-      if (OpIdx == MemOp) {
-        // skip address calculation.
-        OpIdx += (X86::AddrNumOperands - 1);
-        continue;
+    if (MachineBasicBlock *ArgMBB = MRI->getBlockArgDef(CurReg)) {
+      // A block argument is defined by the values its predecessors forward.
+      unsigned ArgIdx = llvm::find(ArgMBB->getBlockArgs(), CurReg) -
+                        ArgMBB->getBlockArgs().begin();
+      for (MachineBasicBlock *Pred : ArgMBB->predecessors()) {
+        MachineInstr *SA = Pred->findSuccArgs(ArgMBB);
+        if (!visitRegister(C, SA->getOperand(ArgIdx + 1).getReg(), Domain,
+                           Worklist))
+          return;
       }
-      auto &Op = DefMI->getOperand(OpIdx);
-      if (!Op.isReg() || !Op.isUse())
-        continue;
-      if (!visitRegister(C, Op.getReg(), Domain, Worklist))
+    } else {
+      MachineInstr *DefMI = MRI->getVRegDef(CurReg);
+      if (!encloseInstr(C, DefMI))
         return;
+
+      // Add register used by the defining MI to the worklist.
+      // Do not add registers which are used in address calculation, they will
+      // be added to a different closure.
+      int OpEnd = DefMI->getNumOperands();
+      int MemOp = X86II::getMemoryOperandIdx(DefMI->getDesc());
+      for (int OpIdx = 0; OpIdx < OpEnd; ++OpIdx) {
+        if (OpIdx == MemOp) {
+          // skip address calculation.
+          OpIdx += (X86::AddrNumOperands - 1);
+          continue;
+        }
+        auto &Op = DefMI->getOperand(OpIdx);
+        if (!Op.isReg() || !Op.isUse())
+          continue;
+        if (!visitRegister(C, Op.getReg(), Domain, Worklist))
+          return;
+      }
     }
 
     // Expand closure through register uses.
     for (auto &UseMI : MRI->use_nodbg_instructions(CurReg)) {
+      if (UseMI.isSuccArgs()) {
+        // The value flows into the successor's block arguments. The SUCC_ARGS
+        // itself may forward values of other closures.
+        MachineBasicBlock *Succ = UseMI.getOperand(0).getMBB();
+        for (unsigned I = 1, E = UseMI.getNumOperands(); I != E; ++I) {
+          if (UseMI.getOperand(I).getReg() == CurReg &&
+              !visitRegister(C, Succ->getBlockArg(I - 1), Domain, Worklist))
+            return;
+        }
+        continue;
+      }
+
       // We would like to avoid converting closures which calculare addresses,
       // as this should remain in GPRs.
       if (usedAsAddr(UseMI, CurReg, TII)) {

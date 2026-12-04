@@ -239,6 +239,18 @@ bool SSACCmpConv::trivialTailPHIs() {
     if (HeadReg != CmpBBReg)
       return false;
   }
+
+  if (!Tail->hasBlockArgs())
+    return true;
+
+  const MachineInstr *HeadSA = Head->findSuccArgs(Tail);
+  const MachineInstr *CmpBBSA = CmpBB->findSuccArgs(Tail);
+  for (unsigned I = 1, E = HeadSA->getNumOperands(); I != E; ++I) {
+    if (lookThroughCopies(HeadSA->getOperand(I).getReg(), MRI) !=
+        lookThroughCopies(CmpBBSA->getOperand(I).getReg(), MRI))
+      return false;
+  }
+
   return true;
 }
 
@@ -257,6 +269,9 @@ void SSACCmpConv::updateTailPHIs() {
       }
     }
   }
+
+  if (MachineInstr *CmpBBSA = CmpBB->findSuccArgs(Tail))
+    CmpBBSA->eraseFromParent();
 }
 
 // This pass runs before the AArch64DeadRegisterDefinitions pass, so compares
@@ -447,7 +462,7 @@ bool SSACCmpConv::canSpeculateInstrs(MachineBasicBlock *MBB,
   // Check all instructions, except the terminators. It is assumed that
   // terminators never have side effects or define any used register values.
   for (auto &I : make_range(MBB->begin(), MBB->getFirstTerminator())) {
-    if (I.isDebugInstr())
+    if (I.isDebugInstr() || I.isSuccArgs())
       continue;
 
     if (++InstrCount > CLOpts.ccmp_limit && !CLOpts.stress_ccmp) {
@@ -538,7 +553,7 @@ bool SSACCmpConv::canConvert(MachineBasicBlock *MBB) {
 
   // CmpBB should never have PHIs since Head is its only predecessor.
   // FIXME: Clean them up if it happens.
-  if (!CmpBB->empty() && CmpBB->front().isPHI()) {
+  if ((!CmpBB->empty() && CmpBB->front().isPHI()) || CmpBB->hasBlockArgs()) {
     LLVM_DEBUG(dbgs() << "Can't handle phis in CmpBB.\n");
     ++NumPhi2Rejs;
     return false;
@@ -628,6 +643,7 @@ void SSACCmpConv::convert(SmallVectorImpl<MachineBasicBlock *> &RemovedBlocks) {
   // All CmpBB instructions are moved into Head, and CmpBB is deleted.
   // Update the CFG first.
   updateTailPHIs();
+  MachineInstr *HeadSA = Head->findSuccArgs(Tail);
 
   // Save successor probabilities before removing CmpBB and Tail from their
   // parents.
@@ -674,6 +690,10 @@ void SSACCmpConv::convert(SmallVectorImpl<MachineBasicBlock *> &RemovedBlocks) {
   }
 
   Head->splice(Head->end(), CmpBB, CmpBB->begin(), CmpBB->end());
+
+  // Keep the values Head forwards to Tail next to the terminators.
+  if (HeadSA)
+    Head->splice(Head->getFirstTerminator(), Head, HeadSA->getIterator());
 
   // Now replace CmpMI with a ccmp instruction that also considers the incoming
   // flags.
@@ -739,8 +759,12 @@ void SSACCmpConv::convert(SmallVectorImpl<MachineBasicBlock *> &RemovedBlocks) {
   if (CmpMI->getOperand(FirstOp + 1).isReg())
     MRI->constrainRegClass(CmpMI->getOperand(FirstOp + 1).getReg(),
                            TII->getRegClass(MCID, 1));
-  MachineInstrBuilder MIB = BuildMI(*Head, CmpMI, CmpMI->getDebugLoc(), MCID)
-                                .add(CmpMI->getOperand(FirstOp)); // Register Rn
+  MachineBasicBlock::iterator CCmpInsertPt = CmpMI->isTerminator()
+                                                 ? Head->getBlockEndInsertPt()
+                                                 : CmpMI->getIterator();
+  MachineInstrBuilder MIB =
+      BuildMI(*Head, CCmpInsertPt, CmpMI->getDebugLoc(), MCID)
+          .add(CmpMI->getOperand(FirstOp)); // Register Rn
   if (isZBranch)
     MIB.addImm(0); // cbz/cbnz Rn -> ccmp Rn, #0
   else

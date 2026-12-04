@@ -220,6 +220,8 @@ bool InstructionSelectImpl::selectMachineFunction(MachineFunction &MF) {
       ISel->CurMBB = MBB;
       SelectedBlocks.insert(MBB);
 
+      MBB->removeDeadBlockArgs();
+
       // Select instructions in reverse block order.
       MIIMaintainer.MII = MBB->rbegin();
       for (auto End = MBB->rend(); MIIMaintainer.MII != End;) {

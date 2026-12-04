@@ -1113,6 +1113,13 @@ void BT::run() {
   reset();
   assert(FlowQ.empty());
 
+  // A block argument has no defining instruction to evaluate. Nothing is known
+  // about its bits.
+  for (const MachineBasicBlock &B : MF) {
+    for (Register Arg : B.getBlockArgs())
+      Map[Arg] = RegisterCell::self(Arg, ME.getRegBitWidth(RegisterRef(Arg)));
+  }
+
   using MachineFlowGraphTraits = GraphTraits<const MachineFunction*>;
   const MachineBasicBlock *Entry = MachineFlowGraphTraits::getEntryNode(&MF);
 

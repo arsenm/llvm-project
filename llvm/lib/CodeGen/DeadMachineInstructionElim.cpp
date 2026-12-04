@@ -136,6 +136,16 @@ bool DeadMachineInstructionElimImpl::eliminateDeadMI(
 
       LivePhysRegs.stepBackward(MI);
     }
+
+    if (unsigned NumDeadArgs = MBB->removeDeadBlockArgs()) {
+      LLVM_DEBUG(dbgs() << "DeadMachineInstructionElim: DELETED " << NumDeadArgs
+                        << " block args of " << printMBBReference(*MBB)
+                        << '\n');
+      for (MachineBasicBlock *P : MBB->predecessors())
+        NeedsProcessing.insert(P);
+      AnyChanges = true;
+      NumDeletes += NumDeadArgs;
+    }
   }
   LivePhysRegs.clear();
   NeedAnotherIteration = !NeedsProcessing.empty();

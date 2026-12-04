@@ -1,0 +1,26 @@
+# RUN: llc -mtriple=x86_64-- -run-pass=none -verify-machineinstrs -o - %s | FileCheck %s
+
+# A G_SUCC_ARGS may forward a value to a block argument that only has a register
+# class.
+
+---
+name: regclass_argument
+tracksRegLiveness: true
+usesBlockArgs: true
+body: |
+  ; CHECK-LABEL: name: regclass_argument
+  ; CHECK: G_SUCC_ARGS %bb.1, %0(s32), %1(p0)
+  ; CHECK: arguments: %2(s32), %3
+  bb.0:
+    liveins: $edi, $rsi
+    %0:_(s32) = COPY $edi
+    %1:_(p0) = COPY $rsi
+    G_SUCC_ARGS %bb.1, %0, %1
+    G_BR %bb.1
+
+  bb.1:
+    arguments: %2:_(s32), %3:gr64
+    $eax = COPY %2
+    $rdx = COPY %3
+    RET64 implicit $eax, implicit $rdx
+...

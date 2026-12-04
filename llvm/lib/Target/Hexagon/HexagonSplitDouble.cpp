@@ -230,7 +230,7 @@ void HexagonSplitDoubleRegs::partitionRegisters(UUSetMap &P2Rs) {
     // In some cases a register may exist, but never be defined or used.
     // It should never appear anywhere, but mark it as "fixed", just to be
     // safe.
-    if (!DefI || isFixedInstr(DefI))
+    if (DefI ? isFixedInstr(DefI) : !MRI->isBlockArgDef(R))
       FixedRegs.set(x);
   }
 
@@ -245,6 +245,17 @@ void HexagonSplitDoubleRegs::partitionRegisters(UUSetMap &P2Rs) {
          U != Z; ++U) {
       MachineOperand &Op = *U;
       MachineInstr *UseI = Op.getParent();
+      if (UseI->isSuccArgs()) {
+        // Keep a forwarded value in the partition of the block argument, the
+        // way a PHI ties its operands to its result.
+        Register Arg =
+            UseI->getOperand(0).getMBB()->getBlockArg(Op.getOperandNo() - 1);
+        if (MRI->getRegClass(Arg) == DoubleRC) {
+          Asc.insert(Arg);
+          AssocMap[Arg].insert(R);
+        }
+        continue;
+      }
       if (isFixedInstr(UseI))
         continue;
       for (MachineOperand &MO : UseI->operands()) {
@@ -395,6 +406,8 @@ int32_t HexagonSplitDoubleRegs::profit(Register Reg) const {
   assert(Reg.isVirtual());
 
   const MachineInstr *DefI = MRI->getVRegDef(Reg);
+  if (!DefI)
+    return 0;
   switch (DefI->getOpcode()) {
     case Hexagon::A2_tfrpi:
     case Hexagon::CONST64:
@@ -417,6 +430,9 @@ bool HexagonSplitDoubleRegs::isProfitable(const USet &Part, LoopRegMap &IRM)
 
   for (unsigned DR : Part) {
     MachineInstr *DefI = MRI->getVRegDef(DR);
+    // Block arguments are not split.
+    if (!DefI)
+      return false;
     int32_t P = profit(DefI);
     if (P == std::numeric_limits<int>::min())
       return false;

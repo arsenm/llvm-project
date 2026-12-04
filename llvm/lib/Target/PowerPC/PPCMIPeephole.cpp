@@ -542,7 +542,7 @@ bool PPCMIPeephole::simplifyCode() {
         // We then visit all these PHI nodes to check if they can be changed to
         // primed accumulator PHI nodes and if so, we change them.
         MachineInstr *RootPHI = MRI->getVRegDef(Src);
-        if (RootPHI->getOpcode() != PPC::PHI)
+        if (!RootPHI || RootPHI->getOpcode() != PPC::PHI)
           break;
 
         SmallVector<MachineInstr *, 4> PHIs;
@@ -938,6 +938,8 @@ bool PPCMIPeephole::simplifyCode() {
           break;
 
         MachineInstr *SrcMI = MRI->getVRegDef(NarrowReg);
+        if (!SrcMI)
+          break;
         unsigned SrcOpcode = SrcMI->getOpcode();
         // If we've used a zero-extending load that we will sign-extend,
         // just do a sign-extending load.
@@ -990,6 +992,8 @@ bool PPCMIPeephole::simplifyCode() {
           break;
 
         MachineInstr *SrcMI = MRI->getVRegDef(NarrowReg);
+        if (!SrcMI)
+          break;
         unsigned SrcOpcode = SrcMI->getOpcode();
         // If we've used a zero-extending load that we will sign-extend,
         // just do a sign-extending load. The source may be a 32-bit gprc load
@@ -1127,7 +1131,9 @@ bool PPCMIPeephole::simplifyCode() {
         MachineInstr *ImpDefMI, *SubRegMI;
         ImpDefMI = MRI->getVRegDef(SrcMI->getOperand(1).getReg());
         SubRegMI = MRI->getVRegDef(SrcMI->getOperand(2).getReg());
-        if (ImpDefMI->getOpcode() != PPC::IMPLICIT_DEF) break;
+        if (!ImpDefMI || !SubRegMI ||
+            ImpDefMI->getOpcode() != PPC::IMPLICIT_DEF)
+          break;
 
         SrcMI = SubRegMI;
         if (SubRegMI->getOpcode() == PPC::COPY) {
@@ -1498,6 +1504,14 @@ static unsigned getIncomingRegForBlock(MachineInstr *Phi,
   return 0;
 }
 
+// Returns the value \p Pred forwards to the block argument \p Arg of \p MBB.
+static unsigned getForwardedRegForBlock(Register Arg, MachineBasicBlock *Pred,
+                                        MachineBasicBlock *MBB) {
+  unsigned ArgIdx =
+      llvm::find(MBB->getBlockArgs(), Arg) - MBB->getBlockArgs().begin();
+  return Pred->findSuccArgs(MBB)->getOperand(ArgIdx + 1).getReg();
+}
+
 // This function tracks the source of the register through register copy.
 // If BB1 and BB2 are non-NULL, we also track PHI instruction in BB2
 // assuming that the control comes from BB1 into BB2.
@@ -1507,6 +1521,17 @@ static unsigned getSrcVReg(unsigned Reg, MachineBasicBlock *BB1,
   while (true) {
     unsigned NextReg = SrcReg;
     MachineInstr *Inst = MRI->getVRegDef(SrcReg);
+    if (!Inst) {
+      // Track through a block argument of BB2 like a PHI.
+      if (!BB1 || MRI->getBlockArgDef(SrcReg) != BB2)
+        break;
+      NextReg = getForwardedRegForBlock(SrcReg, BB1, BB2);
+      BB1 = nullptr;
+      if (NextReg == SrcReg || !Register::isVirtualRegister(NextReg))
+        break;
+      SrcReg = NextReg;
+      continue;
+    }
     if (BB1 && Inst->getOpcode() == PPC::PHI && Inst->getParent() == BB2) {
       NextReg = getIncomingRegForBlock(Inst, BB1);
       // We track through PHI only once to avoid infinite loop.
@@ -1542,7 +1567,7 @@ static bool eligibleForCompareElimination(MachineBasicBlock &MBB,
 
       MachineInstr *CMPI = MRI->getVRegDef(CndReg);
       // We assume compare and branch are in the same BB for ease of analysis.
-      if (CMPI->getParent() != &BB)
+      if (!CMPI || CMPI->getParent() != &BB)
         return false;
 
       // We skip this BB if a physical register is used in comparison.
@@ -1605,7 +1630,7 @@ static bool eligibleForCompareElimination(MachineBasicBlock &MBB,
     for (int I = 1; I <= 2; I++)
       if (CMPI->getOperand(I).isReg()) {
         MachineInstr *Inst = MRI->getVRegDef(CMPI->getOperand(I).getReg());
-        if (Inst->getParent() == &MBB && Inst->getOpcode() != PPC::PHI)
+        if (Inst && Inst->getParent() == &MBB && Inst->getOpcode() != PPC::PHI)
           return false;
       }
 
@@ -1876,26 +1901,33 @@ bool PPCMIPeephole::eliminateRedundantCompare() {
 
       for (int I = 1; I <= 2; I++) {
         if (CMPI2->getOperand(I).isReg()) {
-          MachineInstr *Inst = MRI->getVRegDef(CMPI2->getOperand(I).getReg());
-          if (Inst->getParent() != &MBB2)
-            continue;
+          Register OpReg = CMPI2->getOperand(I).getReg();
+          MachineInstr *Inst = MRI->getVRegDef(OpReg);
+          unsigned SrcReg;
+          if (!Inst) {
+            if (MRI->getBlockArgDef(OpReg) != &MBB2)
+              continue;
+            SrcReg = getForwardedRegForBlock(OpReg, MBBtoMoveCmp, &MBB2);
+          } else {
+            if (Inst->getParent() != &MBB2)
+              continue;
 
-          assert(Inst->getOpcode() == PPC::PHI &&
-                 "We cannot support if an operand comes from this BB.");
-          unsigned SrcReg = getIncomingRegForBlock(Inst, MBBtoMoveCmp);
+            assert(Inst->getOpcode() == PPC::PHI &&
+                   "We cannot support if an operand comes from this BB.");
+            SrcReg = getIncomingRegForBlock(Inst, MBBtoMoveCmp);
+          }
           CMPI2->getOperand(I).setReg(SrcReg);
           addRegToUpdate(SrcReg);
         }
       }
-      auto I = MachineBasicBlock::iterator(MBBtoMoveCmp->getFirstTerminator());
-      MBBtoMoveCmp->splice(I, &MBB2, MachineBasicBlock::iterator(CMPI2));
+      MBBtoMoveCmp->splice(MBBtoMoveCmp->getBlockEndInsertPt(), &MBB2,
+                           MachineBasicBlock::iterator(CMPI2));
 
       DebugLoc DL = CMPI2->getDebugLoc();
       Register NewVReg = MRI->createVirtualRegister(&PPC::CRRCRegClass);
-      BuildMI(MBB2, MBB2.begin(), DL,
-              TII->get(PPC::PHI), NewVReg)
-        .addReg(BI1->getOperand(1).getReg()).addMBB(MBB1)
-        .addReg(BI2->getOperand(1).getReg()).addMBB(MBBtoMoveCmp);
+      TII->buildValueMerge(MBB2, DL, NewVReg,
+                           {{BI1->getOperand(1).getReg(), MBB1},
+                            {BI2->getOperand(1).getReg(), MBBtoMoveCmp}});
       BI2->getOperand(1).setReg(NewVReg);
       addRegToUpdate(NewVReg);
     }
@@ -1941,7 +1973,7 @@ bool PPCMIPeephole::emitRLDICWhenLoweringJumpTables(MachineInstr &MI,
     return false;
 
   MachineInstr *SrcMI = MRI->getVRegDef(SrcReg);
-  if (SrcMI->getOpcode() != PPC::RLDICL)
+  if (!SrcMI || SrcMI->getOpcode() != PPC::RLDICL)
     return false;
 
   MachineOperand MOpSHSrc = SrcMI->getOperand(2);
@@ -2029,6 +2061,8 @@ bool PPCMIPeephole::combineSEXTAndSHL(MachineInstr &MI,
     return false;
 
   MachineInstr *SrcMI = MRI->getVRegDef(SrcReg);
+  if (!SrcMI)
+    return false;
   if (SrcMI->getOpcode() != PPC::EXTSW &&
       SrcMI->getOpcode() != PPC::EXTSW_32_64)
     return false;

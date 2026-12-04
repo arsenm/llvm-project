@@ -557,7 +557,7 @@ int PPCVSXSwapRemoval::addSwapEntry(MachineInstr *MI,
 unsigned PPCVSXSwapRemoval::lookThruCopyLike(unsigned SrcReg,
                                              unsigned VecIdx) {
   MachineInstr *MI = MRI->getVRegDef(SrcReg);
-  if (!MI->isCopyLike())
+  if (!MI || !MI->isCopyLike())
     return SrcReg;
 
   assert((MI->isCopy() || MI->isSubregToReg()) &&

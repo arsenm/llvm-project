@@ -451,7 +451,7 @@ void RISCVInsertWriteVXRMImpl::emitWriteVXRM(MachineBasicBlock &MBB) {
            "Pending VXRM insertion mismatch");
     LLVM_DEBUG(dbgs() << "Inserting at end of " << printMBBReference(MBB)
                       << " changing to " << BBInfo.AnticipatedOut << "\n");
-    BuildMI(MBB, MBB.getFirstTerminator(), DebugLoc(),
+    BuildMI(MBB, MBB.getBlockEndInsertPt(), DebugLoc(),
             TII->get(RISCV::WriteVXRMImm))
         .addImm(BBInfo.AnticipatedOut.getVXRMImm());
   }

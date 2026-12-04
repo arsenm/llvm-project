@@ -118,6 +118,7 @@ private:
   bool materializeFP(MachineInstr &I, MachineRegisterInfo &MRI,
                      MachineFunction &MF) const;
   bool selectImplicitDefOrPHI(MachineInstr &I, MachineRegisterInfo &MRI) const;
+  bool selectSuccArgs(MachineInstr &I, MachineRegisterInfo &MRI) const;
   bool selectMulDivRem(MachineInstr &I, MachineRegisterInfo &MRI,
                        MachineFunction &MF) const;
   bool selectSelect(MachineInstr &I, MachineRegisterInfo &MRI,
@@ -458,6 +459,8 @@ bool X86InstructionSelector::select(MachineInstr &I) {
   case TargetOpcode::G_IMPLICIT_DEF:
   case TargetOpcode::G_PHI:
     return selectImplicitDefOrPHI(I, MRI);
+  case TargetOpcode::G_SUCC_ARGS:
+    return selectSuccArgs(I, MRI);
   case TargetOpcode::G_MUL:
   case TargetOpcode::G_SMULH:
   case TargetOpcode::G_UMULH:
@@ -683,10 +686,13 @@ bool X86InstructionSelector::selectLoadStoreOp(MachineInstr &I,
 
   I.setDesc(TII.get(NewOpc));
   MachineInstrBuilder MIB(MF, I);
-  MachineInstr *Ptr = MRI.getVRegDef(I.getOperand(1).getReg());
+  Register PtrReg = I.getOperand(1).getReg();
+  MachineInstr *Ptr = MRI.getVRegDef(PtrReg);
 
   X86AddressMode AM;
-  if (!X86SelectAddress(*Ptr, TM, MRI, STI, AM))
+  if (!Ptr)
+    AM.Base.Reg = PtrReg;
+  else if (!X86SelectAddress(*Ptr, TM, MRI, STI, AM))
     return false;
 
   if (Opc == TargetOpcode::G_LOAD) {
@@ -1249,16 +1255,16 @@ bool X86InstructionSelector::selectUAddSub(MachineInstr &I,
   if (auto CarryInMI = dyn_cast<GAddSubCarryInOut>(&I)) {
     Register CarryInReg = CarryInMI->getCarryInReg();
     MachineInstr *Def = MRI.getVRegDef(CarryInReg);
-    while (Def->getOpcode() == TargetOpcode::G_TRUNC) {
+    while (Def && Def->getOpcode() == TargetOpcode::G_TRUNC) {
       CarryInReg = Def->getOperand(1).getReg();
       Def = MRI.getVRegDef(CarryInReg);
     }
 
     // TODO - handle more CF generating instructions
-    if (Def->getOpcode() == TargetOpcode::G_UADDE ||
-        Def->getOpcode() == TargetOpcode::G_UADDO ||
-        Def->getOpcode() == TargetOpcode::G_USUBE ||
-        Def->getOpcode() == TargetOpcode::G_USUBO) {
+    if (Def && (Def->getOpcode() == TargetOpcode::G_UADDE ||
+                Def->getOpcode() == TargetOpcode::G_UADDO ||
+                Def->getOpcode() == TargetOpcode::G_USUBE ||
+                Def->getOpcode() == TargetOpcode::G_USUBO)) {
       // The carry-in is a SETB byte (0 or 1) from a chained add/sub.
       // Materialize EFLAGS.CF from that byte for the following ADC/SBB
       // by emitting NEG, which sets CF iff its operand is non-zero.
@@ -1577,8 +1583,13 @@ bool X86InstructionSelector::selectCondBranch(MachineInstr &I,
   const Register CondReg = I.getOperand(0).getReg();
   MachineBasicBlock *DestMBB = I.getOperand(1).getMBB();
 
+  // The TEST is not a terminator, so emit it before any SUCC_ARGS cluster
+  // (which precedes the terminators) rather than at the branch position, to
+  // preserve the SUCC_ARGS clustering invariant. Without block args this is the
+  // first terminator, i.e. the branch position, so codegen is unchanged.
   MachineInstr &TestInst =
-      *BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(X86::TEST8ri))
+      *BuildMI(*I.getParent(), I.getParent()->getBlockEndInsertPt(),
+               I.getDebugLoc(), TII.get(X86::TEST8ri))
            .addReg(CondReg)
            .addImm(1);
   BuildMI(*I.getParent(), I, I.getDebugLoc(), TII.get(X86::JCC_1))
@@ -1682,6 +1693,31 @@ bool X86InstructionSelector::selectImplicitDefOrPHI(
   else
     I.setDesc(TII.get(X86::PHI));
 
+  return true;
+}
+
+bool X86InstructionSelector::selectSuccArgs(MachineInstr &I,
+                                            MachineRegisterInfo &MRI) const {
+  assert(I.getOpcode() == TargetOpcode::G_SUCC_ARGS &&
+         "unexpected instruction");
+
+  // G_SUCC_ARGS lowers directly to the SUCC_ARGS pseudo. The block-argument
+  // receiver registers on the successor have no defining instruction, so
+  // constrain them to a register class here (like a PHI def).
+  MachineBasicBlock &SuccMBB = *I.getOperand(0).getMBB();
+  for (unsigned Idx = 0, E = SuccMBB.getNumBlockArgs(); Idx != E; ++Idx) {
+    Register ArgReg = SuccMBB.getBlockArg(Idx);
+    if (MRI.getRegClassOrNull(ArgReg))
+      continue;
+    const TargetRegisterClass *RC =
+        getRegClass(MRI.getType(ArgReg), ArgReg, MRI);
+    if (!RBI.constrainGenericRegister(ArgReg, *RC, MRI)) {
+      LLVM_DEBUG(dbgs() << "Failed to constrain block argument\n");
+      return false;
+    }
+  }
+
+  I.setDesc(TII.get(X86::SUCC_ARGS));
   return true;
 }
 
@@ -1965,7 +2001,9 @@ X86InstructionSelector::selectAddr(MachineOperand &Root) const {
   MachineRegisterInfo &MRI = MI->getMF()->getRegInfo();
   MachineInstr *Ptr = MRI.getVRegDef(Root.getReg());
   X86AddressMode AM;
-  if (!X86SelectAddress(*Ptr, TM, MRI, STI, AM))
+  if (!Ptr)
+    AM.Base.Reg = Root.getReg();
+  else if (!X86SelectAddress(*Ptr, TM, MRI, STI, AM))
     return std::nullopt;
 
   if (AM.IndexReg)

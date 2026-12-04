@@ -110,9 +110,10 @@ bool NVPTXReplaceImageHandles::replaceImageHandle(MachineOperand &Op,
   assert(Op.isReg() && "Handle is not in a reg?");
 
   // Which instruction defines the handle?
-  MachineInstr &TexHandleDef = *MRI.getVRegDef(Op.getReg());
+  // A block argument merges handles at runtime like a PHI.
+  MachineInstr *TexHandleDef = MRI.getVRegDef(Op.getReg());
 
-  switch (TexHandleDef.getOpcode()) {
+  switch (TexHandleDef ? TexHandleDef->getOpcode() : TargetOpcode::PHI) {
   case NVPTX::LD_i64: {
     // The handle is a parameter value being loaded, replace with the
     // parameter symbol
@@ -121,27 +122,27 @@ bool NVPTXReplaceImageHandles::replaceImageHandle(MachineOperand &Op,
       // For CUDA, we preserve the param loads coming from function arguments
       return false;
 
-    assert(TexHandleDef.getOperand(7).isMCSymbol() && "Load is not a symbol!");
-    MCSymbol *Sym = TexHandleDef.getOperand(7).getMCSymbol();
-    InstrsToRemove.insert(&TexHandleDef);
+    assert(TexHandleDef->getOperand(7).isMCSymbol() && "Load is not a symbol!");
+    MCSymbol *Sym = TexHandleDef->getOperand(7).getMCSymbol();
+    InstrsToRemove.insert(TexHandleDef);
     Op.ChangeToMCSymbol(Sym);
     MFI->addImageHandleSymbol(Sym);
     return true;
   }
   case NVPTX::texsurf_handles: {
     // The handle is a global variable, replace with the global variable name
-    assert(TexHandleDef.getOperand(1).isGlobal() && "Load is not a global!");
-    const GlobalValue *GV = TexHandleDef.getOperand(1).getGlobal();
+    assert(TexHandleDef->getOperand(1).isGlobal() && "Load is not a global!");
+    const GlobalValue *GV = TexHandleDef->getOperand(1).getGlobal();
     assert(GV->hasName() && "Global sampler must be named!");
-    InstrsToRemove.insert(&TexHandleDef);
+    InstrsToRemove.insert(TexHandleDef);
     Op.ChangeToGA(GV, 0);
     return true;
   }
   case NVPTX::nvvm_move_i64:
   case TargetOpcode::COPY: {
-    bool Res = replaceImageHandle(TexHandleDef.getOperand(1), MF, IsTexture);
+    bool Res = replaceImageHandle(TexHandleDef->getOperand(1), MF, IsTexture);
     if (Res)
-      InstrsToRemove.insert(&TexHandleDef);
+      InstrsToRemove.insert(TexHandleDef);
     return Res;
   }
   default: {

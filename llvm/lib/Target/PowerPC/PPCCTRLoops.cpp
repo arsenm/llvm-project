@@ -252,12 +252,13 @@ void PPCCTRLoops::expandNormalLoops(MachineLoop *ML, MachineInstr *Start,
       MRI->createVirtualRegister(Is64Bit ? &PPC::G8RC_and_G8RC_NOX0RegClass
                                          : &PPC::GPRC_and_GPRC_NOR0RegClass);
 
-  Start->getParent()->getParent()->getProperties().resetNoPHIs();
+  MachineFunction &MF = *Start->getParent()->getParent();
+  if (!MF.getProperties().hasUsesBlockArgs())
+    MF.getProperties().resetNoPHIs();
 
-  // Generate "PHI" in the header block.
-  auto PHIMIB = BuildMI(*ML->getHeader(), ML->getHeader()->getFirstNonPHI(),
-                        DebugLoc(), TII->get(TargetOpcode::PHI), PHIDef);
-  PHIMIB.addReg(Start->getOperand(0).getReg()).addMBB(Preheader);
+  // Collect the inputs of the "PHI" in the header block.
+  SmallVector<std::pair<Register, MachineBasicBlock *>, 4> Incomings;
+  Incomings.emplace_back(Start->getOperand(0).getReg(), Preheader);
 
   Register ADDIDef =
       MRI->createVirtualRegister(Is64Bit ? &PPC::G8RC_and_G8RC_NOX0RegClass
@@ -275,7 +276,7 @@ void PPCCTRLoops::expandNormalLoops(MachineLoop *ML, MachineInstr *Start,
     // loop latches. So there must be only one latch.
     assert(ML->getHeader()->pred_size() == 2 &&
            "Loop header predecessor is not right!");
-    PHIMIB.addReg(ADDIDef).addMBB(Exiting);
+    Incomings.emplace_back(ADDIDef, Exiting);
   } else {
     // If the block containing DecreaseCTRloop is not a loop latch, we can use
     // ADDIDef as the value for all other blocks for the PHI. In hardware loop
@@ -285,12 +286,14 @@ void PPCCTRLoops::expandNormalLoops(MachineLoop *ML, MachineInstr *Start,
       if (ML->contains(P)) {
         assert(ML->isLoopLatch(P) &&
                "Loop's header in-loop predecessor is not loop latch!");
-        PHIMIB.addReg(ADDIDef).addMBB(P);
+        Incomings.emplace_back(ADDIDef, P);
       } else
         assert(P == Preheader &&
                "CTR loop should not be generated for irreducible loop!");
     }
   }
+
+  TII->buildValueMerge(*ML->getHeader(), DebugLoc(), PHIDef, Incomings);
 
   // Generate the compare in the exiting block.
   Register CMPDef = MRI->createVirtualRegister(&PPC::CRRCRegClass);

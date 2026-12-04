@@ -1212,14 +1212,6 @@ void X86FrameLowering::emitStackProbeInlineWindowsCoreCLR64(
   // LimitReg now holds the current stack limit, RoundedReg page-rounded
   // final RSP value. Add code to loopMBB to decrement LimitReg page-by-page
   // and probe until we reach RoundedReg.
-  if (!InProlog) {
-    BuildMI(LoopMBB, DL, TII.get(X86::PHI), JoinReg)
-        .addReg(LimitReg)
-        .addMBB(RoundMBB)
-        .addReg(ProbeReg)
-        .addMBB(LoopMBB);
-  }
-
   if (InProlog)
     LoopMBB->addLiveIn(JoinReg);
   addRegOffset(BuildMI(LoopMBB, DL, TII.get(X86::LEA64r), ProbeReg), JoinReg,
@@ -1242,6 +1234,10 @@ void X86FrameLowering::emitStackProbeInlineWindowsCoreCLR64(
   BuildMI(LoopMBB, DL, TII.get(X86::JCC_1))
       .addMBB(LoopMBB)
       .addImm(X86::COND_NE);
+
+  if (!InProlog)
+    TII.buildValueMerge(*LoopMBB, DL, JoinReg,
+                        {{LimitReg, RoundMBB}, {ProbeReg, LoopMBB}});
 
   MachineBasicBlock::iterator ContinueMBBI = ContinueMBB->getFirstNonPHI();
 

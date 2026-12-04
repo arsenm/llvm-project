@@ -253,28 +253,45 @@ static MachineBasicBlock &splitEdge(MachineBasicBlock &MBB,
   // Hook up the edge from the new basic block to the old successor in the CFG.
   NewMBB.addSuccessor(&Succ);
 
-  // Fix PHI nodes in Succ so they refer to NewMBB instead of MBB.
-  for (MachineInstr &MI : Succ) {
-    if (!MI.isPHI())
-      break;
-    for (int OpIdx = 1, NumOps = MI.getNumOperands(); OpIdx < NumOps;
-         OpIdx += 2) {
-      MachineOperand &OpV = MI.getOperand(OpIdx);
-      MachineOperand &OpMBB = MI.getOperand(OpIdx + 1);
-      assert(OpMBB.isMBB() && "Block operand to a PHI is not a block!");
-      if (OpMBB.getMBB() != &MBB)
-        continue;
+  // Update the incoming-value bookkeeping for the redirected edge. Block
+  // arguments and PHI nodes are mutually exclusive within a function, so handle
+  // whichever representation this function uses.
+  if (MF.getProperties().hasUsesBlockArgs()) {
+    // With block arguments the forwarded values live in a SUCC_ARGS in the
+    // predecessor. If this is the last edge to the successor, the MBB -> Succ
+    // edge is now the NewMBB -> Succ edge, so move the SUCC_ARGS into NewMBB.
+    // Otherwise MBB keeps an edge to Succ, so NewMBB forwards a copy.
+    if (MachineInstr *SA = MBB.findSuccArgs(&Succ)) {
+      if (SuccCount == 1)
+        SA->removeFromParent();
+      else
+        SA = MF.CloneMachineInstr(SA);
+      NewMBB.insert(NewMBB.getFirstTerminator(), SA);
+    }
+  } else {
+    // Fix PHI nodes in Succ so they refer to NewMBB instead of MBB.
+    for (MachineInstr &MI : Succ) {
+      if (!MI.isPHI())
+        break;
+      for (int OpIdx = 1, NumOps = MI.getNumOperands(); OpIdx < NumOps;
+           OpIdx += 2) {
+        MachineOperand &OpV = MI.getOperand(OpIdx);
+        MachineOperand &OpMBB = MI.getOperand(OpIdx + 1);
+        assert(OpMBB.isMBB() && "Block operand to a PHI is not a block!");
+        if (OpMBB.getMBB() != &MBB)
+          continue;
 
-      // If this is the last edge to the succesor, just replace MBB in the PHI
-      if (SuccCount == 1) {
-        OpMBB.setMBB(&NewMBB);
+        // If this is the last edge to the succesor, just replace MBB in the PHI
+        if (SuccCount == 1) {
+          OpMBB.setMBB(&NewMBB);
+          break;
+        }
+
+        // Otherwise, append a new pair of operands for the new incoming edge.
+        MI.addOperand(MF, OpV);
+        MI.addOperand(MF, MachineOperand::CreateMBB(&NewMBB));
         break;
       }
-
-      // Otherwise, append a new pair of operands for the new incoming edge.
-      MI.addOperand(MF, OpV);
-      MI.addOperand(MF, MachineOperand::CreateMBB(&NewMBB));
-      break;
     }
   }
 
@@ -883,8 +900,13 @@ void X86SpeculativeLoadHardeningImpl::unfoldCallAndJumpLoads(
         assert(Unfolded &&
                "Computed unfolded register class but failed to unfold");
         // Now stitch the new instructions into place and erase the old one.
-        for (auto *NewMI : NewMIs)
-          MBB.insert(MI.getIterator(), NewMI);
+        for (auto *NewMI : NewMIs) {
+          MachineBasicBlock::iterator InsertPt =
+              MI.isTerminator() && !NewMI->isTerminator()
+                  ? MBB.getBlockEndInsertPt()
+                  : MI.getIterator();
+          MBB.insert(InsertPt, NewMI);
+        }
 
         // Update the call info.
         if (MI.isCandidateForAdditionalCallInfo())
@@ -1070,7 +1092,7 @@ X86SpeculativeLoadHardeningImpl::tracePredStateThroughIndirectBranches(
       // Now we need to compute the address of this block and install it as a
       // synthetic target in the predecessor. We do this at the bottom of the
       // predecessor.
-      auto InsertPt = Pred->getFirstTerminator();
+      auto InsertPt = Pred->getBlockEndInsertPt();
       Register TargetReg = MRI->createVirtualRegister(&X86::GR64RegClass);
       if (MF.getTarget().getCodeModel() == CodeModel::Small &&
           !Subtarget->isPositionIndependent()) {

@@ -5421,7 +5421,7 @@ static std::optional<int64_t> getEffectiveImm(const MachineRegisterInfo &MRI,
     return MO.getImm();
   const MachineInstr *Def = MRI.getVRegDef(MO.getReg());
   int64_t Imm;
-  if (isLoadImm(Def, Imm))
+  if (Def && isLoadImm(Def, Imm))
     return Imm;
   return std::nullopt;
 }

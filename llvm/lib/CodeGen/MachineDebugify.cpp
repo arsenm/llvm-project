@@ -98,8 +98,8 @@ bool llvm::applyDebugifyMetadataToMachineFunction(
       if (MI.isDebugInstr())
         continue;
 
-      // It's not allowed to insert DBG_VALUEs after a terminator.
-      if (MI.isTerminator())
+      // It's not allowed to insert DBG_VALUEs after a terminator or SUCC_ARGS.
+      if (MI.isTerminator() || MI.isSuccArgs())
         continue;
 
       // Find a suitable insertion point for the DBG_VALUE.

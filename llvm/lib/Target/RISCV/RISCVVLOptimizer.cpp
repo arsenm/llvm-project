@@ -1399,6 +1399,8 @@ void RISCVVLOptimizerImpl::transfer(const MachineInstr &MI) {
 
   for (const MachineOperand &MO : virtual_vec_uses(MI)) {
     const MachineInstr *Def = MRI->getVRegDef(MO.getReg());
+    if (!Def)
+      continue;
     DemandedVL Prev = DemandedVLs[Def];
     DemandedVLs[Def] = DemandedVLs[Def].max(
         *MRI, getMinimumVLForUser(MI, MI.getOperandNo(&MO)));

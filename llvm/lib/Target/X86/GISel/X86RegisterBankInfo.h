@@ -77,6 +77,8 @@ private:
   /// \returns true if \p MI only defines FPRs.
   bool onlyDefinesFP(const MachineInstr &MI, const MachineRegisterInfo &MRI,
                      const TargetRegisterInfo &TRI, unsigned Depth = 0) const;
+  bool onlyDefinesFP(Register Reg, const MachineRegisterInfo &MRI,
+                     const TargetRegisterInfo &TRI, unsigned Depth = 0) const;
 
 public:
   X86RegisterBankInfo(const TargetRegisterInfo &TRI);

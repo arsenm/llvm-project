@@ -106,6 +106,32 @@ static void addIncomingValuesToPHIs(MachineBasicBlock *Successor,
   }
 }
 
+// After the split, \p NewMBB has both original successors of \p ThisMBB, and
+// \p ThisMBB only branches to \p NewBRTarget and \p NewMBB. Each SUCC_ARGS is
+// in whichever block the split left it. Both blocks forward to \p NewBRTarget;
+// only \p NewMBB forwards to the other successor.
+static void updateSuccArgs(MachineBasicBlock *ThisMBB,
+                           MachineBasicBlock *NewMBB,
+                           MachineBasicBlock *NewBRTarget) {
+  MachineFunction &MF = *ThisMBB->getParent();
+  for (MachineBasicBlock *Succ : NewMBB->successors()) {
+    MachineInstr *SA = ThisMBB->findSuccArgs(Succ);
+    bool InThisMBB = SA != nullptr;
+    if (!SA)
+      SA = NewMBB->findSuccArgs(Succ);
+    if (!SA)
+      continue;
+
+    if (Succ == NewBRTarget) {
+      MachineBasicBlock *Other = InThisMBB ? NewMBB : ThisMBB;
+      Other->insert(Other->getFirstTerminator(), MF.CloneMachineInstr(SA));
+    } else if (InThisMBB) {
+      SA->removeFromParent();
+      NewMBB->insert(NewMBB->getFirstTerminator(), SA);
+    }
+  }
+}
+
 namespace {
 struct BlockSplitInfo {
   MachineInstr *OrigBranch;
@@ -250,6 +276,7 @@ static bool splitMBB(BlockSplitInfo &BSI) {
     updatePHIs(Succ, ThisMBB, NewMBB, MRI);
   }
   addIncomingValuesToPHIs(NewBRTarget, ThisMBB, NewMBB, MRI);
+  updateSuccArgs(ThisMBB, NewMBB, NewBRTarget);
 
   // Physical registers (e.g. the carry bit) may be live across the split
   // point, so NewMBB needs a live-in list.
@@ -456,11 +483,11 @@ LLVM_DUMP_METHOD void PPCReduceCRLogicals::CRLogicalOpInfo::dump() {
   dbgs() << ", DefsSingleUse: " << DefsSingleUse;
   dbgs() << ", SubregDef1: " << SubregDef1 << ", SubregDef2: ";
   dbgs() << SubregDef2 << ", ContainedInBlock: " << ContainedInBlock;
-  if (!IsNullary) {
+  if (TrueDefs.first) {
     dbgs() << "\nDefs:\n";
     TrueDefs.first->dump();
   }
-  if (IsBinary)
+  if (TrueDefs.second)
     TrueDefs.second->dump();
   dbgs() << "\n";
   if (CopyDefs.first) {
@@ -487,22 +514,23 @@ PPCReduceCRLogicals::createCRLogicalOpInfo(MachineInstr &MIParam) {
     MachineInstr *Def1 = lookThroughCRCopy(MIParam.getOperand(1).getReg(),
                                            Ret.SubregDef1, Ret.CopyDefs.first);
     Ret.SubregDef1 = MIParam.getOperand(1).getSubReg();
-    assert(Def1 && "Must be able to find a definition of operand 1.");
+    // A block argument has no definition to split the block on.
     Ret.DefsSingleUse &=
-      MRI->hasOneNonDBGUse(Def1->getOperand(0).getReg());
+        Def1 && MRI->hasOneNonDBGUse(Def1->getOperand(0).getReg());
     Ret.DefsSingleUse &=
-      MRI->hasOneNonDBGUse(Ret.CopyDefs.first->getOperand(0).getReg());
+        Ret.CopyDefs.first &&
+        MRI->hasOneNonDBGUse(Ret.CopyDefs.first->getOperand(0).getReg());
     if (isBinary(MIParam)) {
       Ret.IsBinary = 1;
       MachineInstr *Def2 = lookThroughCRCopy(MIParam.getOperand(2).getReg(),
                                              Ret.SubregDef2,
                                              Ret.CopyDefs.second);
       Ret.SubregDef2 = MIParam.getOperand(2).getSubReg();
-      assert(Def2 && "Must be able to find a definition of operand 2.");
       Ret.DefsSingleUse &=
-        MRI->hasOneNonDBGUse(Def2->getOperand(0).getReg());
+          Def2 && MRI->hasOneNonDBGUse(Def2->getOperand(0).getReg());
       Ret.DefsSingleUse &=
-        MRI->hasOneNonDBGUse(Ret.CopyDefs.second->getOperand(0).getReg());
+          Ret.CopyDefs.second &&
+          MRI->hasOneNonDBGUse(Ret.CopyDefs.second->getOperand(0).getReg());
       Ret.TrueDefs = std::make_pair(Def1, Def2);
     } else {
       Ret.TrueDefs = std::make_pair(Def1, nullptr);
@@ -529,10 +557,12 @@ PPCReduceCRLogicals::createCRLogicalOpInfo(MachineInstr &MIParam) {
   // We now know whether all the uses of the CR logical are in the same block.
   if (!Ret.IsNullary) {
     Ret.ContainedInBlock &=
-      (MIParam.getParent() == Ret.TrueDefs.first->getParent());
+        Ret.TrueDefs.first &&
+        MIParam.getParent() == Ret.TrueDefs.first->getParent();
     if (Ret.IsBinary)
       Ret.ContainedInBlock &=
-        (MIParam.getParent() == Ret.TrueDefs.second->getParent());
+          Ret.TrueDefs.second &&
+          MIParam.getParent() == Ret.TrueDefs.second->getParent();
   }
   LLVM_DEBUG(Ret.dump());
   if (Ret.IsBinary && Ret.ContainedInBlock && Ret.SingleUse) {
@@ -556,7 +586,7 @@ MachineInstr *PPCReduceCRLogicals::lookThroughCRCopy(unsigned Reg,
     return nullptr;
   MachineInstr *Copy = MRI->getVRegDef(Reg);
   CpDef = Copy;
-  if (!Copy->isCopy())
+  if (!Copy || !Copy->isCopy())
     return Copy;
   Register CopySrc = Copy->getOperand(1).getReg();
   if (!CopySrc.isVirtual()) {

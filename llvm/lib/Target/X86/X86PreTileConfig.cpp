@@ -103,6 +103,7 @@ class X86PreTileConfigImpl {
   MachineRegisterInfo *MRI = nullptr;
   const MachineLoopInfo *MLI = nullptr;
   SmallPtrSet<MachineInstr *, 8> DefVisited;
+  SmallSet<Register, 8> ArgVisited;
   DenseMap<MachineBasicBlock *, BBInfo> BBVisitedInfo;
   DenseMap<MachineBasicBlock *, SmallVector<MIRef, 8>> ShapeBBs;
 
@@ -190,7 +191,10 @@ class X86PreTileConfigImpl {
           continue;
         // Do not hoist instructions if the sources' def under AMX instruction.
         // TODO: We can handle isMoveImmediate MI here.
-        if (MO.isReg() && MIRef(MRI->getVRegDef(MO.getReg())) > FirstAMX)
+        if (!MO.isReg())
+          continue;
+        MachineInstr *DefMI = MRI->getVRegDef(MO.getReg());
+        if (DefMI && MIRef(DefMI) > FirstAMX)
           return false;
         // TODO: Maybe need more checks here.
       }
@@ -206,6 +210,7 @@ class X86PreTileConfigImpl {
   void releaseMemory() {
     ShapeBBs.clear();
     DefVisited.clear();
+    ArgVisited.clear();
     BBVisitedInfo.clear();
   }
 
@@ -249,7 +254,8 @@ INITIALIZE_PASS_END(X86PreTileConfigLegacy, "tilepreconfig",
 
 void X86PreTileConfigImpl::collectShapeInfo(MachineInstr &MI) {
   auto RecordShape = [&](MachineInstr *MI, MachineBasicBlock *MBB) {
-    MIRef MIR(MI, MBB);
+    // A block argument is defined at the top of its block.
+    MIRef MIR = MI ? MIRef(MI, MBB) : MIRef(nullptr, MBB, 0);
     auto &Refs = ShapeBBs[MBB];
     auto I = llvm::lower_bound(Refs, MIR);
     if (I == Refs.end() || *I != MIR)
@@ -260,6 +266,22 @@ void X86PreTileConfigImpl::collectShapeInfo(MachineInstr &MI) {
       {MI.getOperand(1).getReg(), MI.getOperand(2).getReg()});
   while (!WorkList.empty()) {
     Register R = WorkList.pop_back_val();
+    if (MachineBasicBlock *ArgMBB = MRI->getBlockArgDef(R)) {
+      if (!ArgVisited.insert(R).second)
+        continue;
+
+      unsigned ArgIdx = llvm::find(ArgMBB->getBlockArgs(), R) -
+                        ArgMBB->getBlockArgs().begin();
+      for (MachineBasicBlock *Pred : ArgMBB->predecessors()) {
+        if (isLoopBackEdge(ArgMBB, Pred))
+          RecordShape(nullptr, ArgMBB);
+        else
+          WorkList.push_back(
+              Pred->findSuccArgs(ArgMBB)->getOperand(ArgIdx + 1).getReg());
+      }
+      continue;
+    }
+
     MachineInstr *DefMI = MRI->getVRegDef(R);
     assert(DefMI && "R must has one define instruction");
     MachineBasicBlock *DefMBB = DefMI->getParent();

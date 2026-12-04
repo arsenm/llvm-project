@@ -485,11 +485,9 @@ Mips16TargetLowering::emitSel16(unsigned Opc, MachineInstr &MI,
   //  ...
   BB = sinkMBB;
 
-  BuildMI(*BB, BB->begin(), DL, TII->get(Mips::PHI), MI.getOperand(0).getReg())
-      .addReg(MI.getOperand(1).getReg())
-      .addMBB(thisMBB)
-      .addReg(MI.getOperand(2).getReg())
-      .addMBB(copy0MBB);
+  TII->buildValueMerge(*BB, DL, MI.getOperand(0).getReg(),
+                       {{MI.getOperand(1).getReg(), thisMBB},
+                        {MI.getOperand(2).getReg(), copy0MBB}});
 
   MI.eraseFromParent(); // The pseudo instruction is gone now.
   return BB;
@@ -549,11 +547,9 @@ Mips16TargetLowering::emitSelT16(unsigned Opc1, unsigned Opc2, MachineInstr &MI,
   //  ...
   BB = sinkMBB;
 
-  BuildMI(*BB, BB->begin(), DL, TII->get(Mips::PHI), MI.getOperand(0).getReg())
-      .addReg(MI.getOperand(1).getReg())
-      .addMBB(thisMBB)
-      .addReg(MI.getOperand(2).getReg())
-      .addMBB(copy0MBB);
+  TII->buildValueMerge(*BB, DL, MI.getOperand(0).getReg(),
+                       {{MI.getOperand(1).getReg(), thisMBB},
+                        {MI.getOperand(2).getReg(), copy0MBB}});
 
   MI.eraseFromParent(); // The pseudo instruction is gone now.
   return BB;
@@ -615,11 +611,9 @@ Mips16TargetLowering::emitSeliT16(unsigned Opc1, unsigned Opc2,
   //  ...
   BB = sinkMBB;
 
-  BuildMI(*BB, BB->begin(), DL, TII->get(Mips::PHI), MI.getOperand(0).getReg())
-      .addReg(MI.getOperand(1).getReg())
-      .addMBB(thisMBB)
-      .addReg(MI.getOperand(2).getReg())
-      .addMBB(copy0MBB);
+  TII->buildValueMerge(*BB, DL, MI.getOperand(0).getReg(),
+                       {{MI.getOperand(1).getReg(), thisMBB},
+                        {MI.getOperand(2).getReg(), copy0MBB}});
 
   MI.eraseFromParent(); // The pseudo instruction is gone now.
   return BB;
@@ -636,7 +630,7 @@ Mips16TargetLowering::emitFEXT_T8I816_ins(unsigned BtOpc, unsigned CmpOpc,
   Register regX = MI.getOperand(0).getReg();
   Register regY = MI.getOperand(1).getReg();
   MachineBasicBlock *target = MI.getOperand(2).getMBB();
-  BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(CmpOpc))
+  BuildMI(*BB, BB->getBlockEndInsertPt(), MI.getDebugLoc(), TII->get(CmpOpc))
       .addReg(regX)
       .addReg(regY);
   BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(BtOpc)).addMBB(target);
@@ -661,7 +655,9 @@ MachineBasicBlock *Mips16TargetLowering::emitFEXT_T8I8I16_ins(
     CmpOpc = CmpiXOpc;
   else
     llvm_unreachable("immediate field not usable");
-  BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(CmpOpc)).addReg(regX).addImm(imm);
+  BuildMI(*BB, BB->getBlockEndInsertPt(), MI.getDebugLoc(), TII->get(CmpOpc))
+      .addReg(regX)
+      .addImm(imm);
   BuildMI(*BB, MI, MI.getDebugLoc(), TII->get(BtOpc)).addMBB(target);
   MI.eraseFromParent(); // The pseudo instruction is gone now.
   return BB;
