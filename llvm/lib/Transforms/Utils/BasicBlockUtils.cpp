@@ -171,6 +171,33 @@ void llvm::DeleteDeadBlocks(ArrayRef <BasicBlock *> BBs, DomTreeUpdater *DTU,
       BB->eraseFromParent();
 }
 
+BitVector llvm::computeReachableBlocks(const BasicBlock &Entry,
+                                       unsigned MinBlockNum) {
+  assert(Entry.getNumber() >= MinBlockNum &&
+         "entry block numbered below MinBlockNum");
+
+  BitVector Reachable(Entry.getParent()->getMaxBlockNumber() - MinBlockNum);
+  Reachable.set(Entry.getNumber() - MinBlockNum);
+
+  SmallVector<const BasicBlock *, 16> Worklist = {&Entry};
+
+  while (!Worklist.empty()) {
+    const BasicBlock *BB = Worklist.pop_back_val();
+    for (const BasicBlock *Succ : successors(BB)) {
+      assert(Succ->getNumber() >= MinBlockNum &&
+             "reachable block numbered below MinBlockNum");
+
+      unsigned Idx = Succ->getNumber() - MinBlockNum;
+      if (!Reachable.test(Idx)) {
+        Reachable.set(Idx);
+        Worklist.push_back(Succ);
+      }
+    }
+  }
+
+  return Reachable;
+}
+
 bool llvm::EliminateUnreachableBlocks(Function &F, DomTreeUpdater *DTU,
                                       bool KeepOneInputPHIs) {
   df_iterator_default_set<BasicBlock*> Reachable;

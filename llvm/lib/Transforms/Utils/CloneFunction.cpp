@@ -12,7 +12,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-#include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/ADT/Statistic.h"
@@ -780,19 +779,27 @@ static void foldPrunedTerminatorsAndMergeBlocks(Function *NewFunc,
 
   // Some blocks may have become unreachable as a result. Find and delete them.
   {
-    df_iterator_default_set<BasicBlock *, 16> ReachableBlocks;
-    for (BasicBlock *BB : depth_first_ext(&*Begin, ReachableBlocks))
-      (void)BB;
+    unsigned MinBlockNum = Begin->getNumber();
+    BitVector Reachable = computeReachableBlocks(*Begin, MinBlockNum);
 
     SmallVector<BasicBlock *, 16> UnreachableBlocks;
-    for (BasicBlock &BB : make_range(Begin, NewFunc->end()))
-      if (!ReachableBlocks.contains(&BB))
+    for (BasicBlock &BB : make_range(Begin, NewFunc->end())) {
+      assert(BB.getNumber() >= MinBlockNum &&
+             "cloned block numbered below the first cloned block");
+
+      if (!Reachable.test(BB.getNumber() - MinBlockNum))
         UnreachableBlocks.push_back(&BB);
-    if (!CodeInfo.OriginallyIndirectCalls.empty())
-      for (BasicBlock *BB : UnreachableBlocks)
-        for (Instruction &I : *BB)
+    }
+
+    if (!CodeInfo.OriginallyIndirectCalls.empty()) {
+      for (BasicBlock *BB : UnreachableBlocks) {
+        for (Instruction &I : *BB) {
           if (isa<CallBase>(&I))
             CodeInfo.removeOriginallyIndirectCall(&I);
+        }
+      }
+    }
+
     DeleteDeadBlocks(UnreachableBlocks);
   }
 

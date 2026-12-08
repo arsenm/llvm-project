@@ -17,6 +17,7 @@
 // FIXME: Move to this file: BasicBlock::removePredecessor, BB::splitBasicBlock
 
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Dominators.h"
@@ -71,6 +72,18 @@ LLVM_ABI void DeleteDeadBlock(BasicBlock *BB, DomTreeUpdater *DTU = nullptr,
 LLVM_ABI void DeleteDeadBlocks(ArrayRef<BasicBlock *> BBs,
                                DomTreeUpdater *DTU = nullptr,
                                bool KeepOneInputPHIs = false);
+
+/// Compute the blocks reachable from \p Entry. Bit `BB->getNumber() -
+/// MinBlockNum` of the result is set if \p BB is reachable.
+///
+/// \p MinBlockNum only shrinks the result, which otherwise has a bit for every
+/// block number in the function. Pass 0 to cover the whole function. To walk
+/// only blocks recently added to a large function, such as blocks just cloned
+/// into it, pass the lowest number among them so the result skips the bits of
+/// all older blocks. Every block reachable from \p Entry must have a number of
+/// at least \p MinBlockNum.
+LLVM_ABI BitVector computeReachableBlocks(const BasicBlock &Entry,
+                                          unsigned MinBlockNum = 0);
 
 /// Delete all basic blocks from \p F that are not reachable from its entry
 /// node. If \p KeepOneInputPHIs is true, one-input Phis in successors of
